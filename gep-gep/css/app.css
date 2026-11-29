@@ -772,3 +772,5 @@ body.mapfull .mapcard{background:#14100f}
 .foot .ver{display:block;margin-top:6px;font-size:11px;color:var(--ink3);opacity:.6;text-align:center}
 
 .wx[hidden]{display:none!important}
+
+.eatnear .err{font-size:11px;opacity:.6}

@@ -164,7 +164,7 @@ const Gezi = (() => {
   /* ---------- Harita verisi (Overpass) isteklerini sıraya koy: ücretsiz servis aynı anda 2 istek kabul ediyor.
      Biri reddederse yedek sunucuyu dene; hepsi başarısızsa hata fırlat ("yer yok" ile karıştırılmasın). ---------- */
   const OVP = ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
-  let ovpChain = Promise.resolve();
+  let ovpChain = Promise.resolve(), ovpLastErr = '', ovpDown = false;
   function overpass(q, ms, tries){
     const run = async () => {
       let lastErr;
@@ -173,14 +173,39 @@ const Gezi = (() => {
         try{
           const r = await fetch(url, {signal:ac.signal, method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
           clearTimeout(tm);
+          if(r.ok) ovpDown = false;
           if(r.ok){ const j = await r.json(); if(!j.remark || !/runtime error|timed out/i.test(j.remark)) return j.elements||[]; }
           lastErr = new Error('ovp '+r.status);
         }catch(e){ clearTimeout(tm); lastErr = e; }
       }
+      ovpLastErr = (lastErr && (lastErr.name==='AbortError' ? 'zaman aşımı' : lastErr.message)) || 'bilinmiyor';
       throw lastErr || new Error('ovp');
     };
-    const p = ovpChain.then(run, run); ovpChain = p.catch(()=>{}); return p;
+    const p = ovpChain.then(run, run).catch(e=>{ ovpDown = true; throw e; }); ovpChain = p.catch(()=>{}); return p;
   }
+  /* ---------- Yedek harita kaynağı: Nominatim (OpenStreetMap arama). Overpass cevap vermezse kullanılır.
+     Kullanım kuralı: saniyede en fazla 1 istek — istekler arasında 1,1 sn beklenir. ---------- */
+  let nomChain = Promise.resolve();
+  function nomSearch(q, lat, lng, km){
+    const run = async () => {
+      await new Promise(r=>setTimeout(r, 1100));
+      const dLat = km/111, dLng = km/(111*Math.cos(lat*Math.PI/180));
+      const u = 'https://nominatim.openstreetmap.org/search?' + new URLSearchParams({q, format:'jsonv2', limit:'40', bounded:'1', extratags:'1',
+        'accept-language':lang, viewbox:[lng-dLng, lat+dLat, lng+dLng, lat-dLat].map(x=>x.toFixed(5)).join(',')});
+      const ac = new AbortController(), tm = setTimeout(()=>ac.abort(), 7000);
+      try{ const r = await fetch(u, {signal:ac.signal}); clearTimeout(tm); return r.ok ? await r.json() : []; }catch(e){ clearTimeout(tm); return []; }
+    };
+    const p = nomChain.then(run, run); nomChain = p.catch(()=>{}); return p;
+  }
+  /* Nominatim sonucunu Overpass öğesi biçimine çevir (aynı işleme kodu kullanılsın) */
+  const nomToEl = x => ({type:'n', id:x.osm_id, lat:+x.lat, lon:+x.lon,
+    tags:Object.assign({name:x.name||'', [x.category]: x.type}, x.extratags||{})});
+  async function nomEls(queries, lat, lng, km){
+    const seen = new Set(), out = [];
+    for(const q of queries){ (await nomSearch(q, lat, lng, km)).forEach(x=>{ if(!x.name || seen.has(x.osm_type+x.osm_id)) return; seen.add(x.osm_type+x.osm_id); out.push(nomToEl(x)); }); }
+    return out;
+  }
+
   /* ---------- OpenStreetMap'ten yakın yerler (Vikipedi'de maddesi olmayan cami, anıt, iskele, park...) ---------- */
   const KIND = {
     cami:{tr:'Cami',en:'Mosque'}, ibadet:{tr:'İbadethane',en:'Place of worship'}, tarih:{tr:'Tarihî yapı',en:'Historic site'},
@@ -224,7 +249,9 @@ const Gezi = (() => {
         + `nwr${a}["name"]["man_made"~"^(pier|lighthouse|tower|bridge|water_tower)$"];nwr${a}["name"]["natural"~"^(peak|cave_entrance|spring|cliff)$"];`
         + `nwr${b}["name"]["tourism"="picnic_site"];nwr${b}["name"]["leisure"~"^(picnic_site|nature_reserve)$"];nwr${b}["name"]["waterway"="dam"];`
         + `nwr${b}["name"]["water"~"^(reservoir|lake)$"];nwr${b}["name"]["natural"="beach"];nwr${b}["name"]["landuse"="forest"]["name"~"Orman|Koru|Mesire|Tabiat",i];);out center tags 400;`;
-      const els = await overpass(q, 4500, 1);
+      let els;
+      try{ els = await overpass(q, 4500, 1); }
+      catch(err){ els = await nomEls(['tourist attraction','viewpoint','mosque','park','museum'], lat, lng, 3); }
       const seen = new Set();
       return els.map(e=>{
         const t = e.tags||{}, la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon, k = osmKind(t);
@@ -294,8 +321,15 @@ const Gezi = (() => {
     let list = [];
     try{
       const Q = R => { const a = `(around:${R},${lat},${lng})`; return `[out:json][timeout:12];(nwr${a}["name"]["amenity"~"^(restaurant|cafe|fast_food|ice_cream|food_court)$"];nwr${a}["name"]["shop"~"^(pastry|confectionery|bakery)$"];);out center tags 300;`; };
-      let els = await overpass(Q(1200), 10000);
-      if(els.length < 3) els = await overpass(Q(3000), 12000);   /* çevrede az kayıt varsa alanı büyüt */
+      let els;
+      try{
+        els = await overpass(Q(1200), 10000);
+        if(els.length < 3) els = await overpass(Q(3000), 12000);   /* çevrede az kayıt varsa alanı büyüt */
+      }catch(err){
+        els = await nomEls(['restaurant','cafe'], lat, lng, 1.5);
+        if(els.length < 3) els = els.concat(await nomEls(['restaurant','cafe'], lat, lng, 3.5));
+        if(!els.length) throw err;
+      }
       const seen = new Set(), ref = pos && dist(pos,{lat,lng}) < 3000 ? pos : {lat,lng};
       list = els.map(e=>{
         const t = e.tags||{}, la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon; if(!la||!lo||!t.name) return null;
@@ -309,7 +343,7 @@ const Gezi = (() => {
       }).filter(Boolean).sort((x,y)=> (y.local-x.local) || (x.quick-y.quick) || (x.d-y.d));
     }catch(e){ list = null; }
     if(eatKey !== key) return;
-    if(list===null){ box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'Harita servisi şu an cevap vermedi.':'The map service did not respond.'}</p><button class="eatmore" id="eatRetry">${lang==='tr'?'Tekrar dene':'Try again'}</button>`; $('eatRetry').onclick = () => { eatKey=''; loadEat(lat, lng, label); }; return; }
+    if(list===null){ box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'Harita servisi şu an cevap vermedi.':'The map service did not respond.'} <span class="err">(${esc(ovpLastErr||'?')})</span></p><button class="eatmore" id="eatRetry">${lang==='tr'?'Tekrar dene':'Try again'}</button>`; $('eatRetry').onclick = () => { eatKey=''; loadEat(lat, lng, label); }; return; }
     if(!list.length){ box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'3 km çevrede harita verisinde kayıtlı yemek yeri bulunamadı.':'No places recorded in the map data around here.'}</p>`; return; }
     const top = list.slice(0, 30), shown = 6;
     const row = x => `<a class="eat" target="_blank" rel="noopener" href="${walkLink(x)}"><span class="t"><b>${esc(x.name)}</b><span>${esc(x.kind)}</span></span><span class="d">${fmt(x.d)}</span></a>`;
@@ -438,7 +472,8 @@ const Gezi = (() => {
     if(label && window.REHBER && REHBER.stopsFor(label)){ useCurated(label); manual=false; storyOpen=false; return App.refresh(); }
     loadingNear=true; netErr=false; Voice.stop(); App.refresh();
     try{
-      const osmP = Promise.race([osmPlaces(lat, lng), new Promise(r=>setTimeout(()=>r([]), 5000))]);
+      let osmLate = false; const osmFull = osmPlaces(lat, lng);
+      const osmP = Promise.race([osmFull, new Promise(r=>setTimeout(()=>{ osmLate = true; r([]); }, 5000))]);
       const g = await wiki({action:'query', list:'geosearch', gscoord:`${lat}|${lng}`, gsradius:10000, gslimit:200});
       let c = (g.query?.geosearch||[]).filter(x=>isSight(x.title)).sort((a,b)=>a.dist-b.dist).slice(0,120);
       const wd = await wdCheck(c.map(x=>x.pageid));
@@ -481,6 +516,7 @@ const Gezi = (() => {
         return !TRANSIT.test(t.kisa||'') && !isEvent(t.ad||'', (t.kisa||'')+' '+String(t.metin||'').split(/[.!?]/)[0]); });
       /* OpenStreetMap yerleri: Vikipedi'dekilerle çakışanları ele, sıradan camilerden en fazla 3 al */
       const nm = x => x.toLocaleLowerCase('tr').replace(/[^a-zçğıöşü0-9]/g,'');
+      const buildOsm = async (osmAll, wikiStops) => {
       const fresh = osmAll.filter(o=>!wikiStops.some(w=>dist(o,w)<25 || nm(w.title).includes(nm(o.title)) || nm(o.title).includes(nm(w.title))))
         .map(o=>({...o, d:dist(o,{lat,lng})})).filter(o=>o.d<=(/^(mesire|baraj|plaj|doga|gol)$/.test(o.kind)?6000:3000)).sort((a,b)=>a.d-b.d);
       const pick = [...fresh.filter(o=>!o._plain), ...fresh.filter(o=>o._plain).slice(0,3)].sort((a,b)=>a.d-b.d).slice(0, 50);
@@ -504,11 +540,22 @@ const Gezi = (() => {
         return {id:o.id, lat:o.lat, lng:o.lng, img:'', osm:true, far:false, title:o.title, gizli:!o.wp,
           [lang]:{ad:o.title, kisa: lang==='tr'?kisaTr:kisaEn, metin: lang==='tr'?tr:en, rehber:!ex}};
       });
+        return osmStops;
+      };
+      const osmStops = await buildOsm(osmAll, wikiStops);
       stops = orderRoute([...wikiStops, ...osmStops].slice(0,80), pos || center);
       far = farC.map(x=>make(x,true));
       orderedAt = pos ? {lat:pos.lat, lng:pos.lng} : null; extras=[]; setTimeout(loadExtras, 50);
       mode = 'near'; manual = false; storyOpen = false; needFit = true;
       selected = autoPick();
+      /* Harita verisi geç geldiyse (yedek kaynak dahil) sonradan listeye ekle */
+      if(osmLate){ const myC = center; osmFull.then(async late => {
+        if(center !== myC || mode !== 'near' || !late.length) return;
+        const add = await buildOsm(late, stops.filter(s=>s.wiki));
+        const have = new Set(stops.map(s=>s.id)), fresh2 = add.filter(s=>!have.has(s.id)); if(!fresh2.length || center !== myC) return;
+        const v = visited(); stops = orderRoute([...stops.filter(s=>!v.has(s.id)), ...fresh2].slice(0,80), pos || center).concat(stops.filter(s=>v.has(s.id)));
+        assignExtras(); mapKey = ''; App.refresh();
+      }).catch(()=>{}); }
       placeName = label || await placeLabel(lat, lng) || (lang==='tr'?'Yakınındakiler':'Nearby');
     }catch(e){
       netErr = true;
