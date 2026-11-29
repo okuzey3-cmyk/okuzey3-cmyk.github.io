@@ -708,3 +708,17 @@ body.mapfull .mapcard{background:#14100f}
 @media (prefers-reduced-motion:reduce){.me::after{animation:none;opacity:.3}}
 #mapTour.on{background:var(--accent);border-color:transparent}
 #mapTour svg{fill:currentColor;stroke:none}
+
+/* Üst kartta önceki/sonraki okları ve kayma */
+.now .media{touch-action:pan-y}
+.now .nav{position:absolute;top:50%;z-index:2;width:42px;height:42px;margin-top:-21px;border-radius:50%;display:grid;place-items:center;
+  background:rgba(12,9,12,.42);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.14);color:#fff}
+.now .nav svg{width:20px;height:20px}
+.now .nav.prev{left:12px}.now .nav.prev svg{transform:rotate(180deg)}
+.now .nav.next{right:12px}
+.now .nav:active{transform:scale(.92)}
+.now .media.from-r .pic,.now .media.from-r .cap{animation:slr .32s ease-out}
+.now .media.from-l .pic,.now .media.from-l .cap{animation:sll .32s ease-out}
+@keyframes slr{from{transform:translateX(40px);opacity:.2}to{transform:none;opacity:1}}
+@keyframes sll{from{transform:translateX(-40px);opacity:.2}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.now .media.from-r .pic,.now .media.from-r .cap,.now .media.from-l .pic,.now .media.from-l .cap{animation:none}}

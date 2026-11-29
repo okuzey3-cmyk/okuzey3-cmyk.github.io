@@ -606,9 +606,28 @@ If you cannot identify it confidently, set "emin": false, describe what you see 
   }
 
   /* ---------- Çizim ---------- */
+  /* Üst kart: sağa sola kaydırınca / oklara basınca sıradaki-önceki durak */
+  let slideDir = 0;
+  function stepStop(dir){
+    if(stops.length < 2) return;
+    const i = stops.findIndex(x=>x.id===selected); if(i<0) return;
+    const n = stops[(i + dir + stops.length) % stops.length];
+    if(Voice.id && Voice.id!==n.id) Voice.stop();
+    storyOpen = false; manual = true; selected = n.id; slideDir = dir; App.refresh();
+  }
+  let swX = null, swY = 0;
+  function bindSwipe(){
+    const el = $('now'); if(!el || el.dataset.sw) return; el.dataset.sw = '1';
+    el.addEventListener('touchstart', e => { if(!e.target.closest('.media')) { swX = null; return; } swX = e.touches[0].clientX; swY = e.touches[0].clientY; }, {passive:true});
+    el.addEventListener('touchend', e => {
+      if(swX===null) return; const t = e.changedTouches[0], dx = t.clientX - swX, dy = t.clientY - swY; swX = null;
+      if(Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) stepStop(dx < 0 ? 1 : -1);
+    }, {passive:true});
+  }
   let lastKey = '';
   const finding = () => !picked && placeName==='Galata' && (loadingNear || (geoState==='wait' && !pos));
   function render(){
+    bindSwipe();
     const u = T(), v = visited();
     const km = routeLength();
     if(finding()){   /* Konum aranırken Galata yazmasın */
@@ -664,6 +683,7 @@ If you cannot identify it confidently, set "emin": false, describe what you see 
         ${s.img&&s.pic?`<a class="credit" href="${esc(s.pic.page)}" target="_blank" rel="noopener">${esc(u.photoBy)} ${esc(s.pic.by)} · ${esc(s.pic.lic)}</a>`:''}
         <div class="tag">${esc(label)}</div>
         ${idx>=0?`<div class="pos">${idx+1} / ${stops.length}</div>`:''}
+        ${idx>=0 && stops.length>1?`<button class="nav prev" data-step="-1" aria-label="${esc(u.prevStop)}">${ICON.chev}</button><button class="nav next" data-step="1" aria-label="${esc(u.nextStop)}">${ICON.chev}</button>`:''}
         <div class="cap ${fresh?'in':''}"><h2>${esc(t.ad)}</h2>
           <div class="meta">${s.gizli?'★ ':''}${esc(t.kisa)}${d!==null && !isHere && !s.far ? ' · '+fmt(d) : ''}</div></div>
       </div>
@@ -674,6 +694,8 @@ If you cannot identify it confidently, set "emin": false, describe what you see 
       </div>
       <div class="story ${storyOpen?'open':''}">${esc(t.metin)}${s.wiki?`<div class="src">${esc(t.rehber?u.srcAi:u.src)}</div>`:''}</div>
       <button class="toggle" id="toggle">${esc(storyOpen?u.hide:u.read)}</button>`;
+    $('now').querySelectorAll('[data-step]').forEach(b=>b.onclick = e => { e.stopPropagation(); stepStop(+b.dataset.step); });
+    const md = $('now').querySelector('.media'); if(md && slideDir){ md.classList.add(slideDir>0?'from-r':'from-l'); slideDir = 0; }
     $('toggle').onclick = () => { storyOpen=!storyOpen; App.refresh(); };
     $('check').onclick = () => toggleVisited(s.id);
 
