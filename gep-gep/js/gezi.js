@@ -119,13 +119,20 @@ const Gezi = (() => {
     const box = $('semtInfo'); if(!box) return; const my = name; box.dataset.for = name;
     { const c0 = center || (stops[0] ? {lat:stops[0].lat, lng:stops[0].lng} : pos); if(c0) loadEat(c0.lat, c0.lng, name); }
     const own = window.REHBER && REHBER.yazi[name];
-    let fd = window.REHBER && REHBER.yemek && REHBER.yemek[name], fdName = '';
-    if(!fd && window.REHBER && center){   /* Konumla gelindiyse en yakın lezzet semtini bul (3 km) */
+    /* Ne yenir: semtin + bağlı olduğu ilçenin lezzetleri; konumla gelindiyse 3 km içindeki en yakın semt */
+    const Ye = (window.REHBER && REHBER.yemek) || {};
+    let fdName = name;
+    const pick = n => { const own = Ye[n] || [], ic = ilceOf(n), par = ic && ic[0]!==n ? (Ye[ic[0]]||[]) : [];
+      const seen = new Set(); return [...own, ...par].filter(x=>{ const k=x.tr[0]; if(seen.has(k)) return false; seen.add(k); return true; }); };
+    let items = pick(name);
+    if(!items.length && center){
       let best = null;
-      ILCE.forEach(i=>i[3].forEach(s=>{ const y = REHBER.yemek[s[0]]; if(!y) return; const d = dist(center, {lat:s[1], lng:s[2]}); if(d < 3000 && (!best || d < best.d)) best = {d, s:s[0], y}; }));
-      if(best){ fd = best.y; fdName = best.s; }
+      ILCE.forEach(i=>[[i[0],i[1],i[2]], ...i[3]].forEach(s=>{ if(!Ye[s[0]]) return; const d = dist(center, {lat:s[1], lng:s[2]}); if(d < 3000 && (!best || d < best.d)) best = {d, n:s[0]}; }));
+      if(best){ fdName = best.n; items = pick(best.n); }
     }
-    const food = fd ? `<div class="food"><b>${fdName ? (lang==='tr'?`Yakınında ne yenir? · ${esc(fdName)}`:`What to eat nearby · ${esc(fdName)}`) : (lang==='tr'?'Buraya gelmişken ne yenir?':'What to eat here')}</b><p>${esc(fd[lang]||fd.tr)}</p></div>` : '';
+    const L = lang==='tr' ? 'tr' : 'en';
+    const food = items.length ? `<div class="food"><b>${fdName!==name ? (L==='tr'?`Yakınında ne yenir? · ${esc(fdName)}`:`What to eat nearby · ${esc(fdName)}`) : (L==='tr'?'Buraya gelmişken bunları ye':'What to eat here')}</b>
+      <ul>${items.slice(0,8).map(x=>`<li><strong>${esc(x[L][0])}</strong><span>${esc(x[L][1])}</span></li>`).join('')}</ul></div>` : '';
     if(own){ box.hidden = false; box.innerHTML = `<h4>${esc(name)}</h4><p>${esc(own[lang]||own.tr)}</p>${food}<small>${lang==='tr'?'Gep Gep rehberi':'Gep Gep guide'}</small>`; return; }
     const r = await semtIntro(name); if(box.dataset.for !== my) return;
     if(!r || !r.text){ if(food){ box.hidden=false; box.innerHTML = `<h4>${esc(name)}</h4>${food}`; } else box.hidden = true; return; }

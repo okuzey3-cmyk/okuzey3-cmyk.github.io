@@ -740,3 +740,9 @@ body.mapfull .mapcard{background:#14100f}
 .eatnear .eatmore{margin-top:8px;padding:9px 16px;border-radius:99px;font-size:14px;font-weight:600;background:rgba(255,255,255,.07);color:var(--ink)}
 .eatnear small{display:block;margin-top:12px;font-size:11.5px;line-height:1.5;color:var(--ink3)}
 .eatnear .eats[hidden]{display:none}
+
+.semtinfo .food ul{list-style:none;margin:6px 0 0;padding:0}
+.semtinfo .food li{padding:8px 0;border-top:1px solid color-mix(in srgb,var(--accent) 16%,transparent)}
+.semtinfo .food li:first-child{border-top:none;padding-top:2px}
+.semtinfo .food li strong{display:block;font-size:15px;font-weight:700;color:var(--ink)}
+.semtinfo .food li span{display:block;font-size:13.5px;line-height:1.45;color:var(--ink2);margin-top:1px}

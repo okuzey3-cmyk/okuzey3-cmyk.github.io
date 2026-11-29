@@ -207,26 +207,70 @@
   };
 
 
-  /* Semtin meşhur lezzeti — mekân adı yok, sadece ne yenir */
+  /* Ne yenir: ilçe ve semtin meşhur lezzetleri — mekân adı yok. [TR ad, TR açıklama, EN ad, EN açıklama] */
+  const Y = (a,b,c,d) => ({tr:[a,b], en:[c,d]});
   const yemek = {
-    'Kanlıca': {tr:'Kanlıca yoğurdu: yüzyıllardır meşhur, üstüne pudra şekeri serpilerek yenir. Vapur iskelesinin hemen yanında, Boğaz\'a karşı.', en:'Kanlıca yoghurt, famous for centuries and eaten with a dusting of icing sugar, right by the ferry pier facing the Bosphorus.'},
-    'Eminönü': {tr:'Kıyıdaki teknelerde balık ekmek, yanında turşu suyu. Mısır Çarşısı\'nda lokum ve taze çekilmiş Türk kahvesi.', en:'Fish sandwiches from the boats on the shore with pickle juice; Turkish delight and freshly ground coffee in the Spice Bazaar.'},
-    'Sultanahmet': {tr:'Sultanahmet köftesi, yanında piyaz. Meydanın kenarında simit ve çay.', en:'Sultanahmet meatballs with bean salad; simit and tea at the edge of the square.'},
-    'Süleymaniye': {tr:'Caminin yanındaki sokakta kuru fasulye ve pilav; semtin yıllardır bilinen lezzetidir.', en:'White beans and rice on the street beside the mosque, the area\'s long-famous dish.'},
-    'Fatih': {tr:'Kadınlar Pazarı\'nda Siirt usulü büryan kebabı ve perde pilavı; yarımadanın Doğu mutfağı köşesidir.', en:'Büryan kebab and perde pilaf in the Kadınlar Pazarı, the peninsula\'s corner of eastern Anatolian cooking.'},
-    'Yedikule': {tr:'Surların dibindeki bostanlarda yetişen yeşillik; mevsiminde Yedikule marulu meşhurdur.', en:'Greens from the gardens under the walls; in season, Yedikule lettuce is famous.'},
-    'Karaköy': {tr:'Baklava ve börek; sabah iskele yolunda simit.', en:'Baklava and börek; simit on the way to the pier in the morning.'},
-    'Taksim': {tr:'İstiklal Caddesi\'nde ıslak hamburger ve midye dolma, gece geç saatlere kadar.', en:'"Wet" burgers and stuffed mussels on İstiklal Street, until late at night.'},
-    'Beşiktaş': {tr:'Çarşıdaki kahvaltıcılar sokağında serpme kahvaltı.', en:'A spread breakfast on the breakfast street in the market.'},
-    'Ortaköy': {tr:'Kumpir ve waffle; cami manzarasıyla sahilde.', en:'Kumpir (stuffed baked potato) and waffles on the shore with the mosque view.'},
-    'Bebek': {tr:'Badem ezmesi ve sahilde kahve.', en:'Almond paste and coffee by the water.'},
-    'Emirgan': {tr:'Korunun içinde çay ve kahvaltı; baharda lale zamanı en güzelidir.', en:'Tea and breakfast inside the grove, loveliest in spring at tulip time.'},
-    'Sarıyer': {tr:'Sarıyer böreği: küçük, katmerli, iç harçlı; semtin kendi böreğidir.', en:'Sarıyer börek: small, layered and filled, the town\'s own pastry.'},
-    'Kadıköy': {tr:'Çarşıda meze, turşu, balık; tezgâhlarda taze peynir ve zeytin.', en:'Meze, pickles and fish in the market; fresh cheese and olives at the stalls.'},
-    'Üsküdar': {tr:'Sahilde, Kız Kulesi\'ne karşı çay ve simit.', en:'Tea and simit on the shore facing the Maiden\'s Tower.'},
-    'Eyüp': {tr:'Pierre Loti tepesinde Haliç manzarasına karşı çay.', en:'Tea on Pierre Loti hill above the Golden Horn.'},
-    'Pierre Loti': {tr:'Tepedeki kahvede Haliç manzarasına karşı çay.', en:'Tea at the hilltop café above the Golden Horn.'},
-    'Büyükada': {tr:'İskele çevresinde dondurma; sahilde balık.', en:'Ice cream around the pier; fish by the sea.'}
+    'Beyoğlu': [
+      Y('Çikolata ve kestane şekeri','Pera\'nın eski pastanelerinden kalma gelenek; İstiklal ve Tünel çevresinde.','Chocolate and candied chestnuts','A tradition from Pera\'s old pastry shops, around İstiklal and Tünel.'),
+      Y('Islak hamburger','Taksim Meydanı\'nın simgesi; gece geç saatlere kadar.','"Wet" burger','A Taksim Square classic, served until late.'),
+      Y('Midye dolma','Seyyar tezgâhlarda limonla, tane tane.','Stuffed mussels','From street stalls, with lemon, one by one.'),
+      Y('Kestane kebap','Kışın İstiklal boyunca köz üstünde.','Roasted chestnuts','In winter, over coals all along İstiklal.'),
+      Y('Kokoreç','Gece yemeği; yarım ekmek ya da çeyrek.','Kokoreç','A late-night bite, in half or quarter bread.'),
+      Y('Meze','Asmalımescit ve Nevizade\'nin dar sokaklarında.','Meze','In the narrow streets of Asmalımescit and Nevizade.'),
+      Y('Muhallebi ve tavuk göğsü','Eski muhallebicilerin bulunduğu semtlerden biri.','Milk puddings','One of the areas known for old pudding shops.'),
+      Y('Türk kahvesi','Galata sokaklarında, kulenin gölgesinde.','Turkish coffee','In the streets of Galata, in the tower\'s shadow.')],
+    'Karaköy': [
+      Y('Baklava','Karaköy, İstanbul\'un baklavasıyla en çok anılan yerlerinden.','Baklava','Karaköy is one of the places most linked with Istanbul baklava.'),
+      Y('Börek ve simit','Sabah iskele yolunda.','Börek and simit','On the way to the pier in the morning.')],
+    'Fatih': [
+      Y('Büryan ve perde pilavı','Kadınlar Pazarı\'nda Siirt usulü.','Büryan and perde pilaf','Siirt style, in the Kadınlar Pazarı.'),
+      Y('Boza','Vefa\'da, üstüne leblebi ve tarçınla; kış içeceği.','Boza','In Vefa, with roasted chickpeas and cinnamon; a winter drink.'),
+      Y('Sultanahmet köftesi','Yanında piyazla.','Sultanahmet köfte','With white bean salad.'),
+      Y('Kuru fasulye ve pilav','Süleymaniye\'de caminin yanındaki sokakta.','Beans and rice','On the street beside the Süleymaniye Mosque.'),
+      Y('Balık ekmek','Eminönü kıyısındaki teknelerde, turşu suyuyla.','Fish sandwich','From the boats on the Eminönü shore, with pickle juice.'),
+      Y('Lokum ve Türk kahvesi','Mısır Çarşısı ve çevresinde.','Turkish delight and coffee','In and around the Spice Bazaar.')],
+    'Eminönü': [
+      Y('Balık ekmek','Kıyıdaki teknelerde, yanında turşu suyu.','Fish sandwich','From the boats on the shore, with pickle juice.'),
+      Y('Lokum ve baharat','Mısır Çarşısı\'nda.','Turkish delight and spices','In the Spice Bazaar.'),
+      Y('Türk kahvesi','Taze çekilmiş, paket paket.','Turkish coffee','Freshly ground, to take home.')],
+    'Sultanahmet': [Y('Köfte ve piyaz','Sultanahmet\'in kendi köftesi.','Köfte and bean salad','Sultanahmet\'s own meatballs.'), Y('Simit ve çay','Meydanın kenarında.','Simit and tea','At the edge of the square.')],
+    'Süleymaniye': [Y('Kuru fasulye ve pilav','Caminin yanındaki sokağın yıllardır bilinen lezzeti.','Beans and rice','The long-famous dish of the street beside the mosque.')],
+    'Yedikule': [Y('Yedikule marulu','Mevsiminde, surların dibindeki bostanlardan.','Yedikule lettuce','In season, from the gardens under the walls.')],
+    'Beşiktaş': [
+      Y('Serpme kahvaltı','Çarşıdaki kahvaltıcılar sokağında.','Spread breakfast','On the breakfast street in the market.'),
+      Y('Balık','Çarşının balık tezgâhları ve çevresindeki lokantalarda.','Fish','At the market\'s fish stalls and nearby restaurants.'),
+      Y('Kumpir ve waffle','Ortaköy sahilinde, cami manzarasıyla.','Kumpir and waffles','On the Ortaköy shore, with the mosque view.'),
+      Y('Badem ezmesi','Bebek\'te.','Almond paste','In Bebek.')],
+    'Ortaköy': [Y('Kumpir','İç malzemesini seçtiğin fırın patates.','Kumpir','A baked potato with fillings you choose.'), Y('Waffle','Meyve ve çikolatayla.','Waffles','With fruit and chocolate.')],
+    'Bebek': [Y('Badem ezmesi','Semtin bilinen tatlısı.','Almond paste','The area\'s known sweet.'), Y('Sahilde kahve','Boğaz kıyısında.','Coffee by the water','On the Bosphorus shore.')],
+    'Üsküdar': [
+      Y('Sahilde çay ve simit','Kız Kulesi\'ne karşı.','Tea and simit on the shore','Facing the Maiden\'s Tower.'),
+      Y('Çengelköy\'de çınaraltında çay','Boğaz kıyısındaki yaşlı çınarın altında.','Tea under the plane tree','Under the old plane tree in Çengelköy.'),
+      Y('Çengelköy hıyarı','Mevsiminde, semtin adıyla anılan salatalık.','Çengelköy cucumber','In season, the cucumber named after the village.')],
+    'Kadıköy': [
+      Y('Meze','Çarşının mezecilerinde, tadarak seçerek.','Meze','At the market\'s meze shops, tasting as you choose.'),
+      Y('Turşu ve turşu suyu','Çarşıdaki turşucularda.','Pickles and pickle juice','At the market\'s pickle shops.'),
+      Y('Balık','Çarşının balıkçılarında.','Fish','At the market\'s fishmongers.'),
+      Y('Peynir ve zeytin','Şarküteri tezgâhlarında.','Cheese and olives','At the deli counters.'),
+      Y('Dondurma ve çay','Moda sahilinde.','Ice cream and tea','On the Moda shore.')],
+    'Moda': [Y('Dondurma','Sahil yolunda.','Ice cream','Along the shore road.'), Y('Sahilde çay','Gün batımında.','Tea by the sea','At sunset.')],
+    'Bakırköy': [Y('Balık','Yeşilköy ve Florya sahilinde.','Fish','On the Yeşilköy and Florya shore.'), Y('Sahilde çay','Sahil parkında.','Tea by the sea','In the seaside park.')],
+    'Zeytinburnu': [Y('Özbek pilavı ve Türkistan mutfağı','Semtte yaşayan Özbek ve Afgan topluluğunun lokantalarında.','Uzbek pilaf and Central Asian food','At restaurants of the area\'s Uzbek and Afghan community.')],
+    'Eyüpsultan': [Y('Pierre Loti\'de çay','Tepeden Haliç manzarasına karşı.','Tea at Pierre Loti','Above the Golden Horn.'), Y('Mesirede mangal ve piknik','Alibeyköy çevresindeki mesire alanlarında.','Picnic and barbecue','In the picnic areas around Alibeyköy.')],
+    'Eyüp': [Y('Pierre Loti\'de çay','Tepeden Haliç manzarasına karşı.','Tea at Pierre Loti','Above the Golden Horn.')],
+    'Pierre Loti': [Y('Çay','Tepedeki kahvede, Haliç manzarasıyla.','Tea','At the hilltop café, with the Golden Horn view.')],
+    'Sarıyer': [
+      Y('Sarıyer böreği','Küçük, katmerli, iç harçlı; semtin kendi böreği.','Sarıyer börek','Small, layered and filled, the town\'s own pastry.'),
+      Y('Balık','Sarıyer ve Rumeli Feneri kıyısında.','Fish','On the Sarıyer and Rumeli Feneri shore.'),
+      Y('Korude kahvaltı ve çay','Emirgan Korusu\'nda; baharda lale zamanı en güzeli.','Breakfast in the grove','In Emirgan Grove, loveliest at tulip time.')],
+    'Emirgan': [Y('Korude kahvaltı ve çay','Baharda lale zamanı en güzeli.','Breakfast and tea in the grove','Loveliest in spring at tulip time.')],
+    'Adalar': [Y('Dondurma','İskele çevresinde.','Ice cream','Around the pier.'), Y('Balık','Sahil boyunca.','Fish','Along the shore.')],
+    'Büyükada': [Y('Dondurma','İskele çevresinde.','Ice cream','Around the pier.'), Y('Balık','Sahil boyunca.','Fish','Along the shore.')],
+    'Beykoz': [
+      Y('Kanlıca yoğurdu','Yüzyıllardır meşhur; üstüne pudra şekeri serpilerek, iskelenin yanında.','Kanlıca yoghurt','Famous for centuries, with icing sugar, by the pier.'),
+      Y('Anadolu Hisarı\'nda sahilde çay','Hisarın dibinde, Boğaz kıyısında.','Tea at Anadolu Hisarı','At the foot of the fortress, on the Bosphorus.'),
+      Y('Korude kahvaltı','Beykoz Korusu ve çevresinde.','Breakfast in the woods','In and around Beykoz Grove.')],
+    'Kanlıca': [Y('Kanlıca yoğurdu','Yüzyıllardır meşhur; üstüne pudra şekeri serpilerek, iskelenin yanında Boğaz\'a karşı.','Kanlıca yoghurt','Famous for centuries, with icing sugar, by the pier facing the Bosphorus.')]
   };
 
   function stopsFor(name){
