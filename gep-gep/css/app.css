@@ -726,3 +726,17 @@ body.mapfull .mapcard{background:#14100f}
 .semtinfo .food{margin-top:14px;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--accent) 12%,transparent);border:1px solid color-mix(in srgb,var(--accent) 22%,transparent)}
 .semtinfo .food b{display:block;font-size:13px;font-weight:700;color:var(--accent);margin-bottom:4px}
 .semtinfo .food p{font-size:14.5px;line-height:1.55;color:var(--ink)}
+
+.eatnear{margin-top:12px;padding:18px 20px}
+.eatnear h4{font-family:var(--serif);font-size:20px;font-weight:600;margin-bottom:10px}
+.eatnear .muted{font-size:14px;color:var(--ink3)}
+.eatnear .eats{display:flex;flex-direction:column}
+.eatnear .eat{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid rgba(255,255,255,.07);text-decoration:none;color:inherit}
+.eatnear .eats:first-of-type .eat:first-child{border-top:none}
+.eatnear .eat .t{flex:1;min-width:0}
+.eatnear .eat b{display:block;font-size:15.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eatnear .eat .t span{display:block;font-size:13px;color:var(--accent);margin-top:1px}
+.eatnear .eat .d{font-size:13px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.eatnear .eatmore{margin-top:8px;padding:9px 16px;border-radius:99px;font-size:14px;font-weight:600;background:rgba(255,255,255,.07);color:var(--ink)}
+.eatnear small{display:block;margin-top:12px;font-size:11.5px;line-height:1.5;color:var(--ink3)}
+.eatnear .eats[hidden]{display:none}

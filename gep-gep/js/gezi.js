@@ -117,6 +117,7 @@ const Gezi = (() => {
   }
   async function showIntro(name){
     const box = $('semtInfo'); if(!box) return; const my = name; box.dataset.for = name;
+    { const c0 = center || (stops[0] ? {lat:stops[0].lat, lng:stops[0].lng} : pos); if(c0) loadEat(c0.lat, c0.lng, name); }
     const own = window.REHBER && REHBER.yazi[name];
     let fd = window.REHBER && REHBER.yemek && REHBER.yemek[name], fdName = '';
     if(!fd && window.REHBER && center){   /* Konumla gelindiyse en yakın lezzet semtini bul (3 km) */
@@ -133,7 +134,7 @@ const Gezi = (() => {
   function renderSemt(){
     const el = $('semt'), el2 = $('semt2'); if(!el) return;
     const cur = ilceOf(placeName); if(cur) ilce = cur[0];
-    const fd = finding(); const sk = ilce+'|'+placeName+'|'+lang+'|'+fd; if(sk === renderSemt.last) return; renderSemt.last = sk; if(fd){ const bx=$('semtInfo'); if(bx){ bx.hidden=true; bx.dataset.for=''; } } else showIntro(placeName);
+    const fd = finding(); const sk = ilce+'|'+placeName+'|'+lang+'|'+fd; if(sk === renderSemt.last) return; renderSemt.last = sk; if(fd){ const bx=$('semtInfo'); if(bx){ bx.hidden=true; bx.dataset.for=''; } const be=$('eatNear'); if(be){ be.hidden=true; eatKey=''; } } else showIntro(placeName);
     const ic = ILCE.find(i=>i[0]===ilce) || ILCE[1];
     el.innerHTML = ILCE.map(([n])=>`<button data-ilce="${n}" class="${ic[0]===n&&!fd?'on':''}">${n}</button>`).join('');
     el2.innerHTML = ic[3].map(([n])=>`<button data-semt="${n}" class="${placeName===n&&!fd?'on':''}">${n}</button>`).join('');
@@ -246,6 +247,51 @@ const Gezi = (() => {
       Object.values(out).forEach(o=>{ if(o.soft && o.sl < 10) o.bad = true; });
       return out;
     }catch(e){ return null; }
+  }
+
+  /* ---------- Yakında ne yenir: harita verisinden yemek, çay, tatlı yerleri (zincirler hariç) ---------- */
+  const EAT = [
+    [/fish|seafood|balık/i, 'Balık', 'Fish'], [/kebab|kebap|grill|ocakbaşı|döner/i, 'Kebap', 'Kebab'],
+    [/breakfast|kahvaltı/i, 'Kahvaltı', 'Breakfast'], [/pide|lahmacun/i, 'Pide & lahmacun', 'Pide'],
+    [/börek|borek/i, 'Börek', 'Börek'], [/baklava|dessert|pastry|cake|muhallebi|tatlı/i, 'Tatlı', 'Dessert'],
+    [/ice_cream|dondurma/i, 'Dondurma', 'Ice cream'], [/meze|meyhane/i, 'Meze', 'Meze'],
+    [/köfte|kofte|meatball/i, 'Köfte', 'Köfte'], [/turkish|regional|ev yemeği|home|lokanta|esnaf/i, 'Türk mutfağı', 'Turkish'],
+    [/tea|çay bahçesi|çay ocağı/i, 'Çay', 'Tea'], [/coffee|kahve/i, 'Kahve', 'Coffee']
+  ];
+  const CHAIN = /starbucks|mcdonald|burger king|kfc|popeyes|domino|pizza hut|little caesars|subway|simit sarayı|gloria jean|caribou|espresso lab|tavuk dünyası|usta dönerci|baydöner|komagene|sbarro|arby|carl'?s jr|dunkin|krispy|mado|kahve dünyası|coffy|bigchefs|midpoint|happy moon|köfteci yusuf|hd iskender|pasaport pizza/i;
+  let eatKey = '';
+  async function loadEat(lat, lng, label){
+    const box = $('eatNear'); if(!box) return;
+    const key = lat.toFixed(3)+','+lng.toFixed(3)+lang; if(key===eatKey) return; eatKey = key;
+    box.hidden = false; box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'Aranıyor…':'Looking…'}</p>`;
+    let list = [];
+    try{
+      const ac = new AbortController(); setTimeout(()=>ac.abort(), 8000);
+      const a = `(around:1200,${lat},${lng})`;
+      const q = `[out:json][timeout:10];(nwr${a}["name"]["amenity"~"^(restaurant|cafe|fast_food|ice_cream)$"];nwr${a}["name"]["shop"~"^(pastry|confectionery|bakery)$"];);out center tags 300;`;
+      const r = await fetch('https://overpass-api.de/api/interpreter', {signal:ac.signal, method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+      const els = r.ok ? ((await r.json()).elements||[]) : [];
+      const seen = new Set(), ref = pos && dist(pos,{lat,lng}) < 3000 ? pos : {lat,lng};
+      list = els.map(e=>{
+        const t = e.tags||{}, la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon; if(!la||!lo||!t.name) return null;
+        if(t.brand || t['brand:wikidata'] || CHAIN.test(t.name)) return null;
+        const k = t.name.toLocaleLowerCase('tr'); if(seen.has(k)) return null; seen.add(k);
+        const hay = [t.cuisine, t.name, t.amenity, t.shop].join(' ');
+        let kind = EAT.find(x=>x[0].test(hay));
+        if(!kind) kind = t.amenity==='cafe' ? [null,'Kafe','Café'] : t.shop ? [null,'Fırın & pastane','Bakery'] : t.amenity==='fast_food' ? [null,'Hızlı yemek','Quick bite'] : [null,'Lokanta','Restaurant'];
+        const local = !!EAT.slice(0,10).find(x=>x[0].test(hay)) || /çay bahçesi|lokanta|esnaf|ocakbaşı|kahvaltı/i.test(t.name);
+        return {name:t.name, kind: lang==='tr'?kind[1]:kind[2], lat:la, lng:lo, d:dist(ref,{lat:la,lng:lo}), local, quick: t.amenity==='fast_food'};
+      }).filter(Boolean).sort((x,y)=> (y.local-x.local) || (x.quick-y.quick) || (x.d-y.d));
+    }catch(e){ list = []; }
+    if(eatKey !== key) return;
+    if(!list.length){ box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'Bu çevrede harita verisinde kayıtlı yer bulunamadı.':'No places recorded in the map data around here.'}</p>`; return; }
+    const top = list.slice(0, 30), shown = 6;
+    const row = x => `<a class="eat" target="_blank" rel="noopener" href="${walkLink(x)}"><span class="t"><b>${esc(x.name)}</b><span>${esc(x.kind)}</span></span><span class="d">${fmt(x.d)}</span></a>`;
+    box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4>
+      <div class="eats">${top.slice(0,shown).map(row).join('')}</div>
+      ${top.length>shown?`<div class="eats more" hidden>${top.slice(shown).map(row).join('')}</div><button class="eatmore">${lang==='tr'?`Tümünü göster (${top.length})`:`Show all (${top.length})`}</button>`:''}
+      <small>${lang==='tr'?'Harita verisinden (© OpenStreetMap). Reklam ya da öneri değildir; açık olup olmadığını gitmeden kontrol et.':'From map data (© OpenStreetMap). Not an ad or endorsement; check opening hours before you go.'}</small>`;
+    const mb = box.querySelector('.eatmore'); if(mb) mb.onclick = () => { box.querySelector('.eats.more').hidden = false; mb.remove(); };
   }
 
   async function loadNear(lat, lng, label){
