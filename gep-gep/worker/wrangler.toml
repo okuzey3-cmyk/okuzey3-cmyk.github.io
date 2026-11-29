@@ -8,3 +8,10 @@ namespace_id = "1001"
   [ratelimits.simple]
   limit = 12
   period = 60
+
+[[ratelimits]]
+name = "GEOLIMIT"
+namespace_id = "1002"
+  [ratelimits.simple]
+  limit = 90
+  period = 60

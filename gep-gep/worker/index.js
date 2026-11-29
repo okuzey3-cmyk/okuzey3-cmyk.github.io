@@ -1,9 +1,40 @@
-/* v3 */
+/* v4 */
 /* Gep Gep — yapay zeka aracısı (Cloudflare Worker)
    Telefondaki uygulama bu adrese istek atar; Gemini anahtarı yalnızca burada, gizli kasada durur. */
 const ORIGINS = ['https://okuzey3-cmyk.github.io'];
 const MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest'];
 const MAX_BYTES = 6 * 1024 * 1024;
+const OVP = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+const UA = 'GepGep/1.0 (https://okuzey3-cmyk.github.io/gep-gep/; oyunlaricin1905t@gmail.com)';
+const GEO_TTL = 60 * 60 * 24 * 3;   /* yer verisi 3 gün saklanır */
+
+/* Harita verisi: aynı sorguyu bir kez çek, herkese önbellekten ver. Kullanıcıların telefonları harita servislerine hiç dokunmaz. */
+async function geoOverpass(req, ctx, origin) {
+  let data;
+  try { data = await req.json(); } catch (e) { return reply({error: 'json'}, 400, origin); }
+  const q = data && data.q;
+  if (typeof q !== 'string' || q.length > 4000 || !q.startsWith('[out:json]')) return reply({error: 'bad'}, 400, origin);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(q));
+  const key = new Request('https://geo.cache/ovp/' + [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join(''));
+  const cache = caches.default;
+  const hit = await cache.match(key);
+  if (hit) return new Response(hit.body, {status: 200, headers: {'Content-Type': 'application/json', 'X-Cache': 'HIT', ...cors(origin)}});
+  let lastStatus = 502;
+  for (const url of OVP) {
+    try {
+      const r = await fetch(url, {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA}, signal: AbortSignal.timeout(14000)});
+      lastStatus = r.status;
+      if (!r.ok) continue;
+      const txt = await r.text();
+      let j; try { j = JSON.parse(txt); } catch (e) { continue; }
+      if (j.remark && /runtime error|timed out/i.test(j.remark)) continue;
+      const out = new Response(txt, {status: 200, headers: {'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=' + GEO_TTL}});
+      ctx.waitUntil(cache.put(key, out.clone()));
+      return new Response(txt, {status: 200, headers: {'Content-Type': 'application/json', 'X-Cache': 'MISS', ...cors(origin)}});
+    } catch (e) { lastStatus = 504; }
+  }
+  return reply({error: 'upstream', status: lastStatus}, 502, origin);
+}
 
 const cors = origin => ({
   'Access-Control-Allow-Origin': origin,
@@ -16,11 +47,19 @@ const reply = (obj, status, origin) =>
   new Response(JSON.stringify(obj), {status, headers: {'Content-Type': 'application/json', ...cors(origin)}});
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const origin = req.headers.get('Origin') || '';
     if (!ORIGINS.includes(origin)) return new Response('forbidden', {status: 403});
     if (req.method === 'OPTIONS') return new Response(null, {status: 204, headers: cors(origin)});
     if (req.method !== 'POST') return reply({error: 'method'}, 405, origin);
+
+    if (new URL(req.url).pathname === '/geo/overpass') {
+      if (env.GEOLIMIT) {
+        const { success } = await env.GEOLIMIT.limit({ key: req.headers.get('CF-Connecting-IP') || 'anon' });
+        if (!success) return reply({error: 'rate'}, 429, origin);
+      }
+      return geoOverpass(req, ctx, origin);
+    }
 
     // kullanıcı başına dakikalık sınır
     if (env.LIMITER) {

@@ -164,10 +164,19 @@ const Gezi = (() => {
   /* ---------- Harita verisi (Overpass) isteklerini sıraya koy: ücretsiz servis aynı anda 2 istek kabul ediyor.
      Biri reddederse yedek sunucuyu dene; hepsi başarısızsa hata fırlat ("yer yok" ile karıştırılmasın). ---------- */
   const OVP = ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
-  let ovpChain = Promise.resolve(), ovpLastErr = '', ovpDown = false;
+  let ovpChain = Promise.resolve(), ovpLastErr = '', ovpDown = false, proxyGeoDown = false;
   function overpass(q, ms, tries){
     const run = async () => {
       let lastErr;
+      if(GEP.proxy && !proxyGeoDown){   /* önce kendi sunucumuz: önbellekli ve yedek sunuculu */
+        const ac = new AbortController(), tm = setTimeout(()=>ac.abort(), Math.max(ms||9000, 12000));
+        try{
+          const r = await fetch(GEP.proxy.replace(/\/$/,'')+'/geo/overpass', {signal:ac.signal, method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({q})});
+          clearTimeout(tm);
+          if(r.ok){ const j = await r.json(); ovpDown = false; return j.elements||[]; }
+          lastErr = new Error('sunucu '+r.status); if(r.status===404||r.status===403||r.status===400) proxyGeoDown = true;
+        }catch(e){ clearTimeout(tm); lastErr = e; }
+      }
       for(const url of OVP.slice(0, tries||2)){
         const ac = new AbortController(), tm = setTimeout(()=>ac.abort(), ms||9000);
         try{
@@ -240,7 +249,9 @@ const Gezi = (() => {
     if(t.man_made==='tower'||t.man_made==='water_tower') return 'kule';
     return '';
   }
-  async function osmPlaces(lat, lng){
+  const snap = x => Math.round(x*250)/250;   /* ~450 m ızgara: yakın konumlar aynı sorguyu paylaşsın, sunucu önbelleği tutsun */
+  async function osmPlaces(lat0, lng0){
+    const lat = snap(lat0), lng = snap(lng0);
     try{
       const a = `(around:3000,${lat},${lng})`, b = `(around:6000,${lat},${lng})`;
       const q = `[out:json][timeout:12];(nwr${a}["name"]["amenity"~"^(place_of_worship|fountain|theatre|arts_centre|library|marketplace)$"];nwr${a}["name"]["historic"];`
@@ -251,7 +262,7 @@ const Gezi = (() => {
         + `nwr${b}["name"]["water"~"^(reservoir|lake)$"];nwr${b}["name"]["natural"="beach"];nwr${b}["name"]["landuse"="forest"]["name"~"Orman|Koru|Mesire|Tabiat",i];);out center tags 400;`;
       let els;
       try{ els = await overpass(q, 4500, 1); }
-      catch(err){ els = await nomEls(['tourist attraction','viewpoint','mosque','park','museum'], lat, lng, 3); }
+      catch(err){ els = await nomEls(['tourist attraction','viewpoint','mosque','park','museum'], lat0, lng0, 3); }
       const seen = new Set();
       return els.map(e=>{
         const t = e.tags||{}, la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon, k = osmKind(t);
@@ -320,7 +331,7 @@ const Gezi = (() => {
     box.hidden = false; box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'Aranıyor…':'Looking…'}</p>`;
     let list = [];
     try{
-      const Q = R => { const a = `(around:${R},${lat},${lng})`; return `[out:json][timeout:12];(nwr${a}["name"]["amenity"~"^(restaurant|cafe|fast_food|ice_cream|food_court)$"];nwr${a}["name"]["shop"~"^(pastry|confectionery|bakery)$"];);out center tags 300;`; };
+      const Q = R => { const a = `(around:${R},${snap(lat)},${snap(lng)})`; return `[out:json][timeout:12];(nwr${a}["name"]["amenity"~"^(restaurant|cafe|fast_food|ice_cream|food_court)$"];nwr${a}["name"]["shop"~"^(pastry|confectionery|bakery)$"];);out center tags 300;`; };
       let els;
       try{
         els = await overpass(Q(1200), 10000);
