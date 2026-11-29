@@ -722,3 +722,7 @@ body.mapfull .mapcard{background:#14100f}
 @keyframes slr{from{transform:translateX(40px);opacity:.2}to{transform:none;opacity:1}}
 @keyframes sll{from{transform:translateX(-40px);opacity:.2}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.now .media.from-r .pic,.now .media.from-r .cap,.now .media.from-l .pic,.now .media.from-l .cap{animation:none}}
+
+.semtinfo .food{margin-top:14px;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--accent) 12%,transparent);border:1px solid color-mix(in srgb,var(--accent) 22%,transparent)}
+.semtinfo .food b{display:block;font-size:13px;font-weight:700;color:var(--accent);margin-bottom:4px}
+.semtinfo .food p{font-size:14.5px;line-height:1.55;color:var(--ink)}

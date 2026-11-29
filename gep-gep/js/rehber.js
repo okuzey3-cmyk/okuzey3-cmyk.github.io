@@ -206,9 +206,32 @@
     'Merkezefendi': { tr:'Merkezefendi, adını mesir macunu geleneğini başlattığı anlatılan Merkez Efendi\'den alır. Balıklı Rum Kilisesi\'nin efsanevi ayazması da bu çevrededir.', en:'Merkezefendi takes its name from Merkez Efendi, said to have started the mesir paste tradition. The legendary holy spring of the Balıklı church is nearby too.' }
   };
 
+
+  /* Semtin meşhur lezzeti — mekân adı yok, sadece ne yenir */
+  const yemek = {
+    'Kanlıca': {tr:'Kanlıca yoğurdu: yüzyıllardır meşhur, üstüne pudra şekeri serpilerek yenir. Vapur iskelesinin hemen yanında, Boğaz\'a karşı.', en:'Kanlıca yoghurt, famous for centuries and eaten with a dusting of icing sugar, right by the ferry pier facing the Bosphorus.'},
+    'Eminönü': {tr:'Kıyıdaki teknelerde balık ekmek, yanında turşu suyu. Mısır Çarşısı\'nda lokum ve taze çekilmiş Türk kahvesi.', en:'Fish sandwiches from the boats on the shore with pickle juice; Turkish delight and freshly ground coffee in the Spice Bazaar.'},
+    'Sultanahmet': {tr:'Sultanahmet köftesi, yanında piyaz. Meydanın kenarında simit ve çay.', en:'Sultanahmet meatballs with bean salad; simit and tea at the edge of the square.'},
+    'Süleymaniye': {tr:'Caminin yanındaki sokakta kuru fasulye ve pilav; semtin yıllardır bilinen lezzetidir.', en:'White beans and rice on the street beside the mosque, the area\'s long-famous dish.'},
+    'Fatih': {tr:'Kadınlar Pazarı\'nda Siirt usulü büryan kebabı ve perde pilavı; yarımadanın Doğu mutfağı köşesidir.', en:'Büryan kebab and perde pilaf in the Kadınlar Pazarı, the peninsula\'s corner of eastern Anatolian cooking.'},
+    'Yedikule': {tr:'Surların dibindeki bostanlarda yetişen yeşillik; mevsiminde Yedikule marulu meşhurdur.', en:'Greens from the gardens under the walls; in season, Yedikule lettuce is famous.'},
+    'Karaköy': {tr:'Baklava ve börek; sabah iskele yolunda simit.', en:'Baklava and börek; simit on the way to the pier in the morning.'},
+    'Taksim': {tr:'İstiklal Caddesi\'nde ıslak hamburger ve midye dolma, gece geç saatlere kadar.', en:'"Wet" burgers and stuffed mussels on İstiklal Street, until late at night.'},
+    'Beşiktaş': {tr:'Çarşıdaki kahvaltıcılar sokağında serpme kahvaltı.', en:'A spread breakfast on the breakfast street in the market.'},
+    'Ortaköy': {tr:'Kumpir ve waffle; cami manzarasıyla sahilde.', en:'Kumpir (stuffed baked potato) and waffles on the shore with the mosque view.'},
+    'Bebek': {tr:'Badem ezmesi ve sahilde kahve.', en:'Almond paste and coffee by the water.'},
+    'Emirgan': {tr:'Korunun içinde çay ve kahvaltı; baharda lale zamanı en güzelidir.', en:'Tea and breakfast inside the grove, loveliest in spring at tulip time.'},
+    'Sarıyer': {tr:'Sarıyer böreği: küçük, katmerli, iç harçlı; semtin kendi böreğidir.', en:'Sarıyer börek: small, layered and filled, the town\'s own pastry.'},
+    'Kadıköy': {tr:'Çarşıda meze, turşu, balık; tezgâhlarda taze peynir ve zeytin.', en:'Meze, pickles and fish in the market; fresh cheese and olives at the stalls.'},
+    'Üsküdar': {tr:'Sahilde, Kız Kulesi\'ne karşı çay ve simit.', en:'Tea and simit on the shore facing the Maiden\'s Tower.'},
+    'Eyüp': {tr:'Pierre Loti tepesinde Haliç manzarasına karşı çay.', en:'Tea on Pierre Loti hill above the Golden Horn.'},
+    'Pierre Loti': {tr:'Tepedeki kahvede Haliç manzarasına karşı çay.', en:'Tea at the hilltop café above the Golden Horn.'},
+    'Büyükada': {tr:'İskele çevresinde dondurma; sahilde balık.', en:'Ice cream around the pier; fish by the sea.'}
+  };
+
   function stopsFor(name){
     if(ilce[name]) return [].concat(...ilce[name].map(s=>semt[s]||[]));
     return semt[name] || null;
   }
-  window.REHBER = { semt, ilce, yazi, stopsFor };
+  window.REHBER = { semt, ilce, yazi, yemek, stopsFor };
 })();

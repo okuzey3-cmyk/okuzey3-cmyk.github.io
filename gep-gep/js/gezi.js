@@ -99,6 +99,7 @@ const Gezi = (() => {
     ['Zeytinburnu',40.9930,28.9060,[['Zeytinburnu',40.9930,28.9060],['Topkapı',41.0120,28.9180],['Kazlıçeşme',40.9920,28.9140],['Merkezefendi',41.0040,28.9100]]],
     ['Eyüpsultan',41.0480,28.9340,[['Eyüp',41.0480,28.9340],['Pierre Loti',41.0560,28.9330],['Alibeyköy',41.0880,28.9380]]],
     ['Sarıyer',41.1668,29.0571,[['Sarıyer',41.1668,29.0571],['Emirgan',41.1070,29.0540],['İstinye',41.1130,29.0580],['Rumeli Hisarı',41.0850,29.0560]]],
+    ['Beykoz',41.1340,29.0920,[['Kanlıca',41.0997,29.0656],['Anadolu Hisarı',41.0823,29.0675],['Beykoz',41.1340,29.0920]]],
     ['Adalar',40.8760,29.1290,[['Büyükada',40.8760,29.1290],['Heybeliada',40.8780,29.0980]]]
   ];
   let ilce = 'Beyoğlu', semtName = 'Galata';
@@ -117,10 +118,12 @@ const Gezi = (() => {
   async function showIntro(name){
     const box = $('semtInfo'); if(!box) return; const my = name; box.dataset.for = name;
     const own = window.REHBER && REHBER.yazi[name];
-    if(own){ box.hidden = false; box.innerHTML = `<h4>${esc(name)}</h4><p>${esc(own[lang]||own.tr)}</p><small>${lang==='tr'?'Gep Gep rehberi':'Gep Gep guide'}</small>`; return; }
+    const fd = window.REHBER && REHBER.yemek && REHBER.yemek[name];
+    const food = fd ? `<div class="food"><b>${lang==='tr'?'Buraya gelmişken ne yenir?':'What to eat here'}</b><p>${esc(fd[lang]||fd.tr)}</p></div>` : '';
+    if(own){ box.hidden = false; box.innerHTML = `<h4>${esc(name)}</h4><p>${esc(own[lang]||own.tr)}</p>${food}<small>${lang==='tr'?'Gep Gep rehberi':'Gep Gep guide'}</small>`; return; }
     const r = await semtIntro(name); if(box.dataset.for !== my) return;
-    if(!r || !r.text){ box.hidden = true; return; }
-    box.hidden = false; box.innerHTML = `<h4>${esc(r.title)}</h4><p>${esc(r.text)}</p><small><a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:inherit">${esc(T().src)}</a></small>`;
+    if(!r || !r.text){ if(food){ box.hidden=false; box.innerHTML = `<h4>${esc(name)}</h4>${food}`; } else box.hidden = true; return; }
+    box.hidden = false; box.innerHTML = `<h4>${esc(r.title)}</h4><p>${esc(r.text)}</p>${food}<small><a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:inherit">${esc(T().src)}</a></small>`;
   }
   function renderSemt(){
     const el = $('semt'), el2 = $('semt2'); if(!el) return;
