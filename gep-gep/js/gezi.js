@@ -293,9 +293,9 @@ const Gezi = (() => {
     box.hidden = false; box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'Aranıyor…':'Looking…'}</p>`;
     let list = [];
     try{
-      const a = `(around:1200,${lat},${lng})`;
-      const q = `[out:json][timeout:10];(nwr${a}["name"]["amenity"~"^(restaurant|cafe|fast_food|ice_cream)$"];nwr${a}["name"]["shop"~"^(pastry|confectionery|bakery)$"];);out center tags 300;`;
-      const els = await overpass(q, 9000);
+      const Q = R => { const a = `(around:${R},${lat},${lng})`; return `[out:json][timeout:12];(nwr${a}["name"]["amenity"~"^(restaurant|cafe|fast_food|ice_cream|food_court)$"];nwr${a}["name"]["shop"~"^(pastry|confectionery|bakery)$"];);out center tags 300;`; };
+      let els = await overpass(Q(1200), 10000);
+      if(els.length < 3) els = await overpass(Q(3000), 12000);   /* çevrede az kayıt varsa alanı büyüt */
       const seen = new Set(), ref = pos && dist(pos,{lat,lng}) < 3000 ? pos : {lat,lng};
       list = els.map(e=>{
         const t = e.tags||{}, la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon; if(!la||!lo||!t.name) return null;
@@ -310,7 +310,7 @@ const Gezi = (() => {
     }catch(e){ list = null; }
     if(eatKey !== key) return;
     if(list===null){ box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'Harita servisi şu an cevap vermedi.':'The map service did not respond.'}</p><button class="eatmore" id="eatRetry">${lang==='tr'?'Tekrar dene':'Try again'}</button>`; $('eatRetry').onclick = () => { eatKey=''; loadEat(lat, lng, label); }; return; }
-    if(!list.length){ box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'Bu çevrede harita verisinde kayıtlı yer bulunamadı.':'No places recorded in the map data around here.'}</p>`; return; }
+    if(!list.length){ box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'3 km çevrede harita verisinde kayıtlı yemek yeri bulunamadı.':'No places recorded in the map data around here.'}</p>`; return; }
     const top = list.slice(0, 30), shown = 6;
     const row = x => `<a class="eat" target="_blank" rel="noopener" href="${walkLink(x)}"><span class="t"><b>${esc(x.name)}</b><span>${esc(x.kind)}</span></span><span class="d">${fmt(x.d)}</span></a>`;
     box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4>
