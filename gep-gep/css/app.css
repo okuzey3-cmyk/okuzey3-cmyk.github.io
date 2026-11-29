@@ -746,3 +746,11 @@ body.mapfull .mapcard{background:#14100f}
 .semtinfo .food li:first-child{border-top:none;padding-top:2px}
 .semtinfo .food li strong{display:block;font-size:15px;font-weight:700;color:var(--ink)}
 .semtinfo .food li span{display:block;font-size:13.5px;line-height:1.45;color:var(--ink2);margin-top:1px}
+
+/* Yol üstündeki ekstra yerler */
+.stop.via{padding-top:8px;padding-bottom:8px;padding-left:34px;background:transparent}
+.stop.via .vi{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#e9c46a;
+  border:1.5px dashed rgba(233,196,106,.6);margin-right:4px}
+.stop.via .t b{font-size:14.5px}
+.stop.via .t span{color:#e9c46a!important;font-size:12.5px}
+.pin.via{width:24px!important;height:24px!important;font-size:14px!important;background:#2a2314!important;border-color:#e9c46a!important;color:#e9c46a!important}

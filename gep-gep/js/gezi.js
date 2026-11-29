@@ -11,7 +11,8 @@ const Gezi = (() => {
   let loadingNear = false, netErr = false, geoState = 'idle', watching = false;
   let map = null, mapReady = false, mapMarkers = [], needFit = true;
 
-  const all = () => stops.concat(far);
+  let extras = [];   /* Yol üstündeki ekstra yerler: {…stop, seg} */
+  const all = () => stops.concat(far, extras);
   const routeKey = () => mode==='galata' ? (placeName==='Galata' ? 'galata' : 'c-'+placeName) : `r-${center.lat.toFixed(3)},${center.lng.toFixed(3)}`;
   const visited = () => new Set(Store.get('done-'+routeKey(), []));
   const setVisited = s => Store.set('done-'+routeKey(), [...s]);
@@ -149,14 +150,14 @@ const Gezi = (() => {
     el.querySelectorAll('button').forEach(b=>b.onclick = () => { const x = ILCE.find(i=>i[0]===b.dataset.ilce); ilce = x[0]; go(x[0], x[1], x[2]); });
     el2.querySelectorAll('button').forEach(b=>b.onclick = () => { const x = ic[3].find(s=>s[0]===b.dataset.semt); go(x[0], x[1], x[2]); });
   }
-  function useGalata(){ stops=GALATA; far=[]; mode='galata'; placeName='Galata'; center=null; selected=GALATA[0].id; needFit=true; }
+  function useGalata(){ stops=GALATA; far=[]; mode='galata'; placeName='Galata'; center=null; selected=GALATA[0].id; needFit=true; orderedAt=null; reorderByPos(true); selected=stops[0].id; extras=[]; setTimeout(loadExtras, 50); }
   /* Elle yazılmış rehber (Fatih, Zeytinburnu...): mode 'galata' = seçme/elle yazılmış içerik */
   let picked = false;
   function useCurated(name){
     if(name==='Galata') return useGalata();
     const list = window.REHBER && REHBER.stopsFor(name); if(!list) return useGalata();
     stops = orderRoute(list.slice(), pos || list[0]); far=[]; mode='galata'; placeName=name; center=null;
-    selected = stops[0].id; needFit = true; loadCuratedPics();
+    orderedAt = pos ? {lat:pos.lat, lng:pos.lng} : null; selected = stops[0].id; needFit = true; extras=[]; loadCuratedPics(); setTimeout(loadExtras, 50);
   }
 
   /* ---------- OpenStreetMap'ten yakın yerler (Vikipedi'de maddesi olmayan cami, anıt, iskele, park...) ---------- */
@@ -301,6 +302,73 @@ const Gezi = (() => {
     const mb = box.querySelector('.eatmore'); if(mb) mb.onclick = () => { box.querySelector('.eats.more').hidden = false; mb.remove(); };
   }
 
+  /* ---------- Rota konuma göre: en yakın duraktan başla ---------- */
+  let orderedAt = null;
+  function reorderByPos(force){
+    if(!pos || stops.length < 2) return false;
+    if(!force && orderedAt && dist(pos, orderedAt) < 400) return false;
+    if(Voice.id) return false;
+    orderedAt = {lat:pos.lat, lng:pos.lng};
+    const v = visited(), done = stops.filter(s=>v.has(s.id)), left = stops.filter(s=>!v.has(s.id));
+    let next;
+    if(placeName==='Galata'){   /* Galata yürüyüş sırası korunur, sadece yakın uçtan başlanır */
+      next = dist(pos, left[0]||stops[0]) <= dist(pos, left[left.length-1]||stops[stops.length-1]) ? stops : stops.slice().reverse();
+    } else next = [...orderRoute(left, pos), ...done];
+    const changed = next.map(s=>s.id).join() !== stops.map(s=>s.id).join();
+    stops = next; if(changed){ assignExtras(); mapKey = ''; }
+    return changed;
+  }
+
+  /* ---------- Yol üstündeki ekstra yerler: iki durak arasına 250 m'den yakın manzara, ünlü yer, sanat eseri ---------- */
+  let extraPool = [], extraBox = '';
+  function segDist(p, a, b){
+    const k = Math.cos(p.lat*Math.PI/180)*111320, m = 110540;
+    const ax=(a.lng-p.lng)*k, ay=(a.lat-p.lat)*m, bx=(b.lng-p.lng)*k, by=(b.lat-p.lat)*m;
+    const dx=bx-ax, dy=by-ay, L=dx*dx+dy*dy; let t = L ? -(ax*dx+ay*dy)/L : 0; t=Math.max(0,Math.min(1,t));
+    return Math.hypot(ax+t*dx, ay+t*dy);
+  }
+  function assignExtras(){
+    extras = [];
+    if(stops.length < 2 || !extraPool.length) return;
+    const per = {};
+    extraPool.forEach(o=>{
+      if(stops.some(s=>dist(s,o) < 70 || s.title===o.title || txt(s).ad===o.title)) return;
+      let best = -1, bd = 1e9;
+      for(let i=0;i<stops.length-1;i++){ const d = segDist(o, stops[i], stops[i+1]); if(d < bd){ bd=d; best=i; } }
+      if(best<0 || bd > 250) return;
+      (per[best] = per[best] || []).push({...o, seg:best, off:bd});
+    });
+    Object.values(per).forEach(a=>{ a.sort((x,y)=>(y.score-x.score)||(x.off-y.off)); extras.push(...a.slice(0,2)); });
+    extras = extras.slice(0, 14);
+  }
+  async function loadExtras(){
+    if(stops.length < 2) { extras=[]; return; }
+    const lats = stops.map(s=>s.lat), lngs = stops.map(s=>s.lng);
+    const pad = 0.003, bb = [Math.min(...lats)-pad, Math.min(...lngs)-pad, Math.max(...lats)+pad, Math.max(...lngs)+pad];
+    if((bb[2]-bb[0])*(bb[3]-bb[1]) > 0.02) { extras=[]; return; }   /* çok geniş alanlarda (ilçe geneli) arama yapma */
+    const key = bb.map(x=>x.toFixed(3)).join(','); if(key===extraBox){ assignExtras(); return; } extraBox = key;
+    try{
+      const ac = new AbortController(); setTimeout(()=>ac.abort(), 8000);
+      const B = `(${bb.join(',')})`;
+      const q = `[out:json][timeout:10];(nwr${B}["name"]["tourism"~"^(viewpoint|attraction|artwork|museum)$"];nwr${B}["name"]["historic"]["wikidata"];`
+        + `nwr${B}["name"]["amenity"~"^(cafe|restaurant)$"]["wikidata"];nwr${B}["name"]["leisure"~"^(park|garden)$"]["wikidata"];nwr${B}["name"]["man_made"~"^(lighthouse|tower)$"]["historic"];);out center tags 200;`;
+      const r = await fetch('https://overpass-api.de/api/interpreter', {signal:ac.signal, method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+      const els = r.ok ? ((await r.json()).elements||[]) : [];
+      const seen = new Set();
+      extraPool = els.map(e=>{
+        const t = e.tags||{}, la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon; if(!la||!lo||!t.name || seen.has(t.name)) return null; seen.add(t.name);
+        if(isEvent(t.name) || TRANSIT.test(t.name)) return null;
+        const kind = t.tourism==='viewpoint' ? (lang==='tr'?'Manzara noktası':'Viewpoint') : t.tourism==='artwork' ? (lang==='tr'?'Sanat eseri':'Artwork')
+          : t.tourism==='museum' ? (lang==='tr'?'Müze':'Museum') : (t.amenity ? (lang==='tr'?'Ünlü mekân':'Famous spot') : (lang==='tr'?'Görülecek yer':'Sight'));
+        const score = (t.tourism==='viewpoint'?3:0) + (t.wikidata?2:0) + (t.tourism==='attraction'?1:0);
+        const desc = t['description:'+lang] || t.description || '';
+        return {id:'x'+e.type[0]+e.id, lat:la, lng:lo, title:t.name, extra:true, score, img:'',
+          [lang]:{ad:t.name, kisa:kind, metin: desc || (lang==='tr'?`${t.name}, rotanın iki durağı arasında, yolunun üstünde kalan bir ${kind.toLocaleLowerCase('tr')}. Geçerken uğramaya değer.`:`${t.name} is a ${kind.toLowerCase()} right on your way between two stops. Worth a quick stop as you pass.`), rehber:true}};
+      }).filter(Boolean);
+    }catch(e){ extraPool = []; }
+    assignExtras(); mapKey=''; App.refresh();
+  }
+
   async function loadNear(lat, lng, label){
     if(!GEP.nearWeb){ useGalata(); manual=false; return App.refresh(); }   /* Vikipedi'den yakın yer çekme kapalı (ticari temizlik) */
     if(label==='Galata' || (!label && dist({lat,lng}, GALATA[0]) < 1500)){ useGalata(); manual=false; return App.refresh(); }
@@ -375,6 +443,7 @@ const Gezi = (() => {
       });
       stops = orderRoute([...wikiStops, ...osmStops].slice(0,80), pos || center);
       far = farC.map(x=>make(x,true));
+      orderedAt = pos ? {lat:pos.lat, lng:pos.lng} : null; extras=[]; setTimeout(loadExtras, 50);
       mode = 'near'; manual = false; storyOpen = false; needFit = true;
       selected = autoPick();
       placeName = label || await placeLabel(lat, lng) || (lang==='tr'?'Yakınındakiler':'Nearby');
@@ -424,6 +493,7 @@ const Gezi = (() => {
     Store.set('lastpos', {lat:pos.lat, lng:pos.lng, t:Date.now()});
     Sky.setLocation && Sky.setLocation(pos);
     if(fresh && !picked && (!center || placeName==='Galata')) loadNear(pos.lat, pos.lng);
+    if(!loadingNear) reorderByPos(fresh);
     checkArrival();
     if(!manual && !Voice.id && !loadingNear) selected = autoPick();
     if(App.tab==='gezi') App.refresh();
@@ -583,7 +653,7 @@ const Gezi = (() => {
     if(!mapReady) return;
     map.resize();
     const v = visited();
-    const key = [placeName, selected, stops.map(s=>s.id+(v.has(s.id)?'v':'')+(s.img?'i':'')).join(','), far.map(s=>s.id).join(',')].join('|');
+    const key = [placeName, selected, extras.map(e=>e.id).join(','), stops.map(s=>s.id+(v.has(s.id)?'v':'')+(s.img?'i':'')).join(','), far.map(s=>s.id).join(',')].join('|');
     if(key !== mapKey){
       mapKey = key;
       mapMarkers.forEach(m=>m.remove()); mapMarkers = [];
@@ -603,6 +673,7 @@ const Gezi = (() => {
         const inner = s.img && !v.has(s.id) ? `<i style="background-image:url('${esc(s.img)}')"></i><em>${i+1}</em>` : (v.has(s.id)?'✓':i+1);
         put(pinEl(inner, cls + (s.img && !v.has(s.id) ? ' ph' : ''), tap(s)), s.lng, s.lat);
       });
+      extras.forEach(s=>{ put(pinEl('+', 'pin via' + (s.id===selected?' sel':''), tap(s)), s.lng, s.lat); });
       far.forEach(s=>{
         const cls = 'pin far' + (v.has(s.id)?' visited':'') + (s.id===selected?' sel':'');
         put(pinEl('★', cls, tap(s)), s.lng, s.lat);
@@ -772,7 +843,9 @@ If you cannot identify it confidently, set "emin": false, describe what you see 
         ${th(x, done?'✓':i+1)}
         <span class="t"><b>${esc(tx.ad)}</b><span>${x.gizli?"★ ":""}${esc(tx.kisa || (pos?fmt(dist(pos,x)):''))}</span></span>
         <span class="d">${pos && tx.kisa ? fmt(dist(pos,x)) : ''}</span>
-      </button>`; }).join('');
+      </button>${extras.filter(e=>e.seg===i).map(e=>{ const et=txt(e); return `
+      <button class="stop via ${e.id===selected?'sel':''}" data-id="${e.id}"><span class="vi">+</span>
+        <span class="t"><b>${esc(et.ad)}</b><span>${esc(u.onTheWay)} · ${esc(et.kisa)}</span></span></button>`; }).join('')}`; }).join('');
 
     /* biraz uzakta */
     $('farBlock').style.display = far.length ? 'block' : 'none';
