@@ -165,18 +165,20 @@ const Gezi = (() => {
      Biri reddederse yedek sunucuyu dene; hepsi başarısızsa hata fırlat ("yer yok" ile karıştırılmasın). ---------- */
   const OVP = ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
   let ovpChain = Promise.resolve(), ovpLastErr = '', ovpDown = false, proxyGeoDown = false;
+  /* Kendi sunucumuz sıraya girmez (aynı anda birçok istek karşılar); sıra yalnızca doğrudan ücretsiz servislere gidince gerekir. */
+  async function viaProxy(q){
+    const ac = new AbortController(), tm = setTimeout(()=>ac.abort(), 26000);
+    try{
+      const r = await fetch(GEP.proxy.replace(/\/$/,'')+'/geo/overpass', {signal:ac.signal, method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({q})});
+      clearTimeout(tm);
+      if(r.ok){ const j = await r.json(); ovpDown = false; return j.elements||[]; }
+      if(r.status===404||r.status===403||r.status===400) proxyGeoDown = true;
+      throw new Error('sunucu '+r.status);
+    }catch(e){ clearTimeout(tm); throw e; }
+  }
   function overpass(q, ms, tries){
-    const run = async () => {
-      let lastErr;
-      if(GEP.proxy && !proxyGeoDown){   /* önce kendi sunucumuz: önbellekli ve yedek sunuculu */
-        const ac = new AbortController(), tm = setTimeout(()=>ac.abort(), Math.max(ms||9000, 12000));
-        try{
-          const r = await fetch(GEP.proxy.replace(/\/$/,'')+'/geo/overpass', {signal:ac.signal, method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({q})});
-          clearTimeout(tm);
-          if(r.ok){ const j = await r.json(); ovpDown = false; return j.elements||[]; }
-          lastErr = new Error('sunucu '+r.status); if(r.status===404||r.status===403||r.status===400) proxyGeoDown = true;
-        }catch(e){ clearTimeout(tm); lastErr = e; }
-      }
+    const direct = async (prev) => {
+      let lastErr = prev;
       for(const url of OVP.slice(0, tries||2)){
         const ac = new AbortController(), tm = setTimeout(()=>ac.abort(), ms||9000);
         try{
@@ -190,7 +192,9 @@ const Gezi = (() => {
       ovpLastErr = (lastErr && (lastErr.name==='AbortError' ? 'zaman aşımı' : lastErr.message)) || 'bilinmiyor';
       throw lastErr || new Error('ovp');
     };
-    const p = ovpChain.then(run, run).catch(e=>{ ovpDown = true; throw e; }); ovpChain = p.catch(()=>{}); return p;
+    const queued = prev => { const p = ovpChain.then(()=>direct(prev), ()=>direct(prev)).catch(e=>{ ovpDown = true; throw e; }); ovpChain = p.catch(()=>{}); return p; };
+    if(GEP.proxy && !proxyGeoDown) return viaProxy(q).catch(e => queued(e));
+    return queued();
   }
   /* ---------- Yedek harita kaynağı: Nominatim (OpenStreetMap arama). Overpass cevap vermezse kullanılır.
      Kullanım kuralı: saniyede en fazla 1 istek — istekler arasında 1,1 sn beklenir. ---------- */
@@ -330,6 +334,8 @@ const Gezi = (() => {
     const key = lat.toFixed(3)+','+lng.toFixed(3)+lang; if(key===eatKey) return; eatKey = key;
     box.hidden = false; box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'Aranıyor…':'Looking…'}</p>`;
     let list = [];
+    const guard = setTimeout(()=>{ if(eatKey===key && box.querySelector('.muted') && /Aranıyor|Looking/.test(box.textContent)){
+      box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'Bu bölgede harita verisi geç geliyor.':'Map data is slow here.'}</p><button class="eatmore" id="eatRetry">${lang==='tr'?'Tekrar dene':'Try again'}</button>`; $('eatRetry').onclick = () => { eatKey=''; loadEat(lat, lng, label); }; } }, 40000);
     try{
       const Q = R => { const a = `(around:${R},${snap(lat)},${snap(lng)})`; return `[out:json][timeout:12];(nwr${a}["name"]["amenity"~"^(restaurant|cafe|fast_food|ice_cream|food_court)$"];nwr${a}["name"]["shop"~"^(pastry|confectionery|bakery)$"];);out center tags 300;`; };
       let els;
@@ -337,6 +343,7 @@ const Gezi = (() => {
         els = await overpass(Q(1200), 10000);
         if(els.length < 3) els = await overpass(Q(3000), 12000);   /* çevrede az kayıt varsa alanı büyüt */
       }catch(err){
+        ovpLastErr = ovpLastErr || (err && err.message) || '';
         els = await nomEls(['restaurant','cafe'], lat, lng, 1.5);
         if(els.length < 3) els = els.concat(await nomEls(['restaurant','cafe'], lat, lng, 3.5));
         if(!els.length) throw err;
@@ -353,6 +360,7 @@ const Gezi = (() => {
         return {name:t.name, kind: lang==='tr'?kind[1]:kind[2], lat:la, lng:lo, d:dist(ref,{lat:la,lng:lo}), local, quick: t.amenity==='fast_food'};
       }).filter(Boolean).sort((x,y)=> (y.local-x.local) || (x.quick-y.quick) || (x.d-y.d));
     }catch(e){ list = null; }
+    clearTimeout(guard);
     if(eatKey !== key) return;
     if(list===null){ box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'Harita servisi şu an cevap vermedi.':'The map service did not respond.'} <span class="err">(${esc(ovpLastErr||'?')})</span></p><button class="eatmore" id="eatRetry">${lang==='tr'?'Tekrar dene':'Try again'}</button>`; $('eatRetry').onclick = () => { eatKey=''; loadEat(lat, lng, label); }; return; }
     if(!list.length){ box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'3 km çevrede harita verisinde kayıtlı yemek yeri bulunamadı.':'No places recorded in the map data around here.'}</p>`; return; }

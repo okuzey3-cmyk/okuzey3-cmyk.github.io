@@ -20,19 +20,23 @@ async function geoOverpass(req, ctx, origin) {
   const hit = await cache.match(key);
   if (hit) return new Response(hit.body, {status: 200, headers: {'Content-Type': 'application/json', 'X-Cache': 'HIT', ...cors(origin)}});
   let lastStatus = 502;
-  for (const url of OVP) {
-    try {
-      const r = await fetch(url, {method: 'POST', body: 'data=' + encodeURIComponent(q), headers: {'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA}, signal: AbortSignal.timeout(14000)});
-      lastStatus = r.status;
-      if (!r.ok) continue;
-      const txt = await r.text();
-      let j; try { j = JSON.parse(txt); } catch (e) { continue; }
-      if (j.remark && /runtime error|timed out/i.test(j.remark)) continue;
-      const out = new Response(txt, {status: 200, headers: {'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=' + GEO_TTL}});
-      ctx.waitUntil(cache.put(key, out.clone()));
-      return new Response(txt, {status: 200, headers: {'Content-Type': 'application/json', 'X-Cache': 'MISS', ...cors(origin)}});
-    } catch (e) { lastStatus = 504; }
-  }
+  const body = 'data=' + encodeURIComponent(q.replace(/\[timeout:\d+\]/, '[timeout:20]'));
+  /* üç yedek sunucuya aynı anda sor, ilk geçerli cevabı al (sırayla beklemek telefonu bekletiyordu) */
+  const ask = async url => {
+    const r = await fetch(url, {method: 'POST', body, headers: {'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA}, signal: AbortSignal.timeout(22000)});
+    lastStatus = r.status;
+    if (!r.ok) throw new Error('http ' + r.status);
+    const txt = await r.text();
+    const j = JSON.parse(txt);
+    if (j.remark && /runtime error|timed out/i.test(j.remark)) throw new Error('remark');
+    return txt;
+  };
+  try {
+    const txt = await Promise.any(OVP.map(ask));
+    const out = new Response(txt, {status: 200, headers: {'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=' + GEO_TTL}});
+    ctx.waitUntil(cache.put(key, out.clone()));
+    return new Response(txt, {status: 200, headers: {'Content-Type': 'application/json', 'X-Cache': 'MISS', ...cors(origin)}});
+  } catch (e) { /* hepsi başarısız */ }
   return reply({error: 'upstream', status: lastStatus}, 502, origin);
 }
 
