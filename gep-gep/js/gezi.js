@@ -118,8 +118,13 @@ const Gezi = (() => {
   async function showIntro(name){
     const box = $('semtInfo'); if(!box) return; const my = name; box.dataset.for = name;
     const own = window.REHBER && REHBER.yazi[name];
-    const fd = window.REHBER && REHBER.yemek && REHBER.yemek[name];
-    const food = fd ? `<div class="food"><b>${lang==='tr'?'Buraya gelmişken ne yenir?':'What to eat here'}</b><p>${esc(fd[lang]||fd.tr)}</p></div>` : '';
+    let fd = window.REHBER && REHBER.yemek && REHBER.yemek[name], fdName = '';
+    if(!fd && window.REHBER && center){   /* Konumla gelindiyse en yakın lezzet semtini bul (3 km) */
+      let best = null;
+      ILCE.forEach(i=>i[3].forEach(s=>{ const y = REHBER.yemek[s[0]]; if(!y) return; const d = dist(center, {lat:s[1], lng:s[2]}); if(d < 3000 && (!best || d < best.d)) best = {d, s:s[0], y}; }));
+      if(best){ fd = best.y; fdName = best.s; }
+    }
+    const food = fd ? `<div class="food"><b>${fdName ? (lang==='tr'?`Yakınında ne yenir? · ${esc(fdName)}`:`What to eat nearby · ${esc(fdName)}`) : (lang==='tr'?'Buraya gelmişken ne yenir?':'What to eat here')}</b><p>${esc(fd[lang]||fd.tr)}</p></div>` : '';
     if(own){ box.hidden = false; box.innerHTML = `<h4>${esc(name)}</h4><p>${esc(own[lang]||own.tr)}</p>${food}<small>${lang==='tr'?'Gep Gep rehberi':'Gep Gep guide'}</small>`; return; }
     const r = await semtIntro(name); if(box.dataset.for !== my) return;
     if(!r || !r.text){ if(food){ box.hidden=false; box.innerHTML = `<h4>${esc(name)}</h4>${food}`; } else box.hidden = true; return; }
