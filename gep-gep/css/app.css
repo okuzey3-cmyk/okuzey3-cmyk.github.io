@@ -754,3 +754,17 @@ body.mapfull .mapcard{background:#14100f}
 .stop.via .t b{font-size:14.5px}
 .stop.via .t span{color:#e9c46a!important;font-size:12.5px}
 .pin.via{width:24px!important;height:24px!important;font-size:14px!important;background:#2a2314!important;border-color:#e9c46a!important;color:#e9c46a!important}
+
+.wx{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:14px;padding:10px 14px;border-radius:16px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);font-size:14px;color:var(--ink2)}
+.wx .ic{font-size:18px}
+.wx b{font-size:16px;color:var(--ink)}
+.wx em{flex-basis:100%;font-style:normal;font-size:13px;color:var(--ink3);line-height:1.45}
+.wxb{font-style:normal;margin-left:6px;font-size:13px;opacity:.9}
+
+.wx .wxi{flex-basis:100%;margin-top:2px}
+.wx .wxi summary{cursor:pointer;font-size:13.5px;font-weight:700;color:var(--accent);list-style:none}
+.wx .wxi summary::-webkit-details-marker{display:none}
+.wx .wxi summary::after{content:" ›";}
+.wx .wxi[open] summary::after{content:" ˅"}
+.wx .wxi ul{margin:8px 0 2px;padding-left:18px}
+.wx .wxi li{font-size:13.5px;line-height:1.5;color:var(--ink2);margin:4px 0}

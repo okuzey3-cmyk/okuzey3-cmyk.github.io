@@ -369,6 +369,53 @@ const Gezi = (() => {
     assignExtras(); mapKey=''; App.refresh();
   }
 
+  /* ---------- Hava durumuna göre: yağmur/soğuk/sıcakta kapalı, güzel havada açık hava yerleri işaretlenir ---------- */
+  const INDOOR = /müze|museum|cami|mosque|mescit|kilise|church|sinagog|synagogue|sarnıç|cistern|çarşı|bazaar|saray|palace|\bhan\b|hanı|hamam|türbe|tomb|galeri|gallery|kütüphane|library|patrikhane|lise|sanat merkezi|tiyatro|theatre/i;
+  const OUTDOOR = /park|bahçe|garden|manzara|viewpoint|sahil|plaj|beach|koru|orman|mesire|baraj|dam|sur\b|surlar|walls|bostan|meydan|square|iskele|pier|tepe|hill|hisar|kemer|aqueduct|evleri|merdiven/i;
+  let wx = null, wxKey = '';
+  const placeType = s => { const t = txt(s), h = (t.ad||'')+' '+(t.kisa||''); return INDOOR.test(h) ? 'in' : OUTDOOR.test(h) ? 'out' : ''; };
+  async function loadWx(lat, lng){
+    const key = lat.toFixed(1)+','+lng.toFixed(1); if(key===wxKey && wx) return; wxKey = key;
+    try{
+      const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lng.toFixed(3)}&current=temperature_2m,weather_code,precipitation,wind_speed_10m&timezone=auto`);
+      const c = (await r.json()).current; if(!c) return;
+      const code = c.weather_code, t = Math.round(c.temperature_2m), wet = c.precipitation > 0.1 || (code>=51 && code<=67) || (code>=80 && code<=99), snow = (code>=71 && code<=77) || code===85 || code===86;
+      const mood = (wet||snow) ? 'in' : (t <= 4 ? 'in' : t >= 32 ? 'in' : (code<=3 && c.wind_speed_10m < 35 ? 'out' : ''));
+      const icon = snow ? '❄️' : wet ? '🌧' : code>=45 && code<=48 ? '🌫' : code<=1 ? '☀️' : code<=3 ? '⛅' : '☁️';
+      const tr = snow ? 'Kar yağıyor' : wet ? 'Yağmurlu' : code>=45&&code<=48 ? 'Sisli' : code<=1 ? 'Güneşli' : code<=3 ? 'Parçalı bulutlu' : 'Bulutlu';
+      const en = snow ? 'Snowing' : wet ? 'Rainy' : code>=45&&code<=48 ? 'Foggy' : code<=1 ? 'Sunny' : code<=3 ? 'Partly cloudy' : 'Cloudy';
+      wx = {t, icon, tr, en, mood, hot: t >= 32, cold: t <= 4, wet, snow, idea: snow ? 'snow' : wet ? 'wet' : t <= 8 ? 'cold' : t >= 30 ? 'hot' : 'nice'};
+      App.refresh();
+    }catch(e){}
+  }
+  function renderWx(u){
+    const el = $('wx'); if(!el) return;
+    if(!wx || finding()){ el.hidden = true; return; }
+    const L = lang==='tr', n = wx.mood ? stops.filter(s=>placeType(s)===wx.mood).length : 0;
+    let tip;
+    if(wx.mood==='in') tip = L ? (wx.hot ? `Hava çok sıcak; ${n} kapalı ve serin yer ☂ ile işaretli.` : `${wx.snow?'Kar yağıyor':wx.wet?'Yağmur var':'Hava soğuk'}; rotadaki ${n} kapalı yer ☂ ile işaretli.`)
+                               : `${wx.hot?'Very hot':wx.cold?'Cold':'Wet'} weather; ${n} indoor places are marked ☂.`;
+    else if(wx.mood==='out') tip = L ? `Hava güzel; ${n} açık hava yeri ☀ ile işaretli, manzaranın tadını çıkar.` : `Nice weather; ${n} open-air places are marked ☀.`;
+    else tip = L ? 'Hava her yer için uygun.' : 'Weather suits any place.';
+    const ideas = (WXIDEA[wx.idea]||WXIDEA.nice)[L?'tr':'en'];
+    el.hidden = false; el.innerHTML = `<span class="ic">${wx.icon}</span><b>${wx.t}°</b><span>${esc(L?wx.tr:wx.en)}</span><em>${esc(tip)}</em>
+      <details class="wxi"><summary>${L?'Bu havada ne yapılır?':'What to do in this weather?'}</summary><ul>${ideas.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></details>`;
+  }
+  /* Bu havada ne yapılır: genel öneriler (mekân adı yok) */
+  const WXIDEA = {
+    snow: {tr:['Korularda kar yürüyüşü: Emirgan, Yıldız ya da Beykoz Korusu','Pierre Loti ya da Çamlıca tepesinde karlı manzara ve sıcak çay','Deniz kenarında camlı bir kafede salep','Kayak için en yakın merkezler: Kartepe (Kocaeli) ve Uludağ (Bursa); yol durumunu gitmeden kontrol et'],
+           en:['Snow walk in a grove: Emirgan, Yıldız or Beykoz','Snowy view and hot tea on Pierre Loti or Çamlıca hill','Salep in a glassed-in café by the sea','Nearest ski resorts: Kartepe (Kocaeli) and Uludağ (Bursa); check road conditions first']},
+    wet:  {tr:['Müzeler ve sarnıçlar: Yerebatan, Binbirdirek, Topkapı','Kapalıçarşı ve Mısır Çarşısı gibi kapalı çarşılar','Tarihî bir hamam','Vapurun kapalı salonundan yağmurlu Boğaz'],
+           en:['Museums and cisterns: Basilica Cistern, Binbirdirek, Topkapı','Covered markets like the Grand Bazaar and Spice Bazaar','A historic hamam','The rainy Bosphorus from a ferry\'s indoor deck']},
+    cold: {tr:['Deniz kenarında camlı bir kafede çay ya da salep','Vefa\'da boza, üstüne leblebi ve tarçın','Tarihî bir hamamda ısınmak','Kestane kebap eşliğinde kısa bir sahil yürüyüşü'],
+           en:['Tea or salep in a glassed-in café by the sea','Boza in Vefa with chickpeas and cinnamon','Warm up in a historic hamam','A short shore walk with roasted chestnuts']},
+    hot:  {tr:['Gezilere sabah erken ya da akşamüstü çık','Serin sarnıçlar ve kalın duvarlı camiler','Adalar\'a ya da Boğaz\'a vapur','Kilyos gibi Karadeniz plajları; dalga ve akıntı uyarılarına dikkat'],
+           en:['Go out early morning or late afternoon','Cool cisterns and thick-walled mosques','A ferry to the Islands or up the Bosphorus','Black Sea beaches like Kilyos; mind wave and current warnings']},
+    nice: {tr:['Boğaz kıyısında yürüyüş: Bebek, Arnavutköy, Kuzguncuk','Moda sahilinde gün batımı','Emirgan Korusu\'nda piknik','Vapurla Kadıköy–Eminönü arası, martılara simit'],
+           en:['A Bosphorus shore walk: Bebek, Arnavutköy, Kuzguncuk','Sunset on the Moda shore','A picnic in Emirgan Grove','Ferry between Kadıköy and Eminönü, simit for the gulls']}
+  };
+  const wxBadge = s => (wx && wx.mood && placeType(s)===wx.mood) ? `<i class="wxb">${wx.mood==='in'?'☂':'☀'}</i>` : '';
+
   async function loadNear(lat, lng, label){
     if(!GEP.nearWeb){ useGalata(); manual=false; return App.refresh(); }   /* Vikipedi'den yakın yer çekme kapalı (ticari temizlik) */
     if(label==='Galata' || (!label && dist({lat,lng}, GALATA[0]) < 1500)){ useGalata(); manual=false; return App.refresh(); }
@@ -772,6 +819,7 @@ If you cannot identify it confidently, set "emin": false, describe what you see 
     $('routeTitle').textContent = u.route; $('routeMeta').textContent = u.stopsN(stops.length);
     $('mapTitle').textContent = u.mapTitle; $('mapMe').textContent = pos ? u.mapMe : '';
     renderSemt();
+    { const c0 = pos || center || stops[0]; if(c0) loadWx(c0.lat, c0.lng); renderWx(u); }
     $('q').placeholder = u.searchPh; $('qBtn').textContent = u.searchBtn;
     $('camBtn').innerHTML = ICON.camera + esc(u.cam);
     $('mapBtn').innerHTML = ICON.nav + esc(u.mapBtn); $('mapBtn').href = mapsLink();
@@ -841,7 +889,7 @@ If you cannot identify it confidently, set "emin": false, describe what you see 
     $('route').innerHTML = stops.map((x,i)=>{ const tx=txt(x), done=v.has(x.id); return `
       <button class="stop ${x.id===selected?'sel':''} ${done?'visited':''}" data-id="${x.id}">
         ${th(x, done?'✓':i+1)}
-        <span class="t"><b>${esc(tx.ad)}</b><span>${x.gizli?"★ ":""}${esc(tx.kisa || (pos?fmt(dist(pos,x)):''))}</span></span>
+        <span class="t"><b>${esc(tx.ad)}${wxBadge(x)}</b><span>${x.gizli?"★ ":""}${esc(tx.kisa || (pos?fmt(dist(pos,x)):''))}</span></span>
         <span class="d">${pos && tx.kisa ? fmt(dist(pos,x)) : ''}</span>
       </button>${extras.filter(e=>e.seg===i).map(e=>{ const et=txt(e); return `
       <button class="stop via ${e.id===selected?'sel':''}" data-id="${e.id}"><span class="vi">+</span>
