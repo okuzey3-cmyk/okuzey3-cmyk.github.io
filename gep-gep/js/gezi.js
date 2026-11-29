@@ -160,6 +160,27 @@ const Gezi = (() => {
     orderedAt = pos ? {lat:pos.lat, lng:pos.lng} : null; selected = stops[0].id; needFit = true; extras=[]; loadCuratedPics(); setTimeout(loadExtras, 50);
   }
 
+
+  /* ---------- Harita verisi (Overpass) isteklerini sıraya koy: ücretsiz servis aynı anda 2 istek kabul ediyor.
+     Biri reddederse yedek sunucuyu dene; hepsi başarısızsa hata fırlat ("yer yok" ile karıştırılmasın). ---------- */
+  const OVP = ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+  let ovpChain = Promise.resolve();
+  function overpass(q, ms){
+    const run = async () => {
+      let lastErr;
+      for(const url of OVP){
+        const ac = new AbortController(), tm = setTimeout(()=>ac.abort(), ms||9000);
+        try{
+          const r = await fetch(url, {signal:ac.signal, method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+          clearTimeout(tm);
+          if(r.ok){ const j = await r.json(); if(!j.remark || !/runtime error|timed out/i.test(j.remark)) return j.elements||[]; }
+          lastErr = new Error('ovp '+r.status);
+        }catch(e){ clearTimeout(tm); lastErr = e; }
+      }
+      throw lastErr || new Error('ovp');
+    };
+    const p = ovpChain.then(run, run); ovpChain = p.catch(()=>{}); return p;
+  }
   /* ---------- OpenStreetMap'ten yakın yerler (Vikipedi'de maddesi olmayan cami, anıt, iskele, park...) ---------- */
   const KIND = {
     cami:{tr:'Cami',en:'Mosque'}, ibadet:{tr:'İbadethane',en:'Place of worship'}, tarih:{tr:'Tarihî yapı',en:'Historic site'},
@@ -203,11 +224,9 @@ const Gezi = (() => {
         + `nwr${a}["name"]["man_made"~"^(pier|lighthouse|tower|bridge|water_tower)$"];nwr${a}["name"]["natural"~"^(peak|cave_entrance|spring|cliff)$"];`
         + `nwr${b}["name"]["tourism"="picnic_site"];nwr${b}["name"]["leisure"~"^(picnic_site|nature_reserve)$"];nwr${b}["name"]["waterway"="dam"];`
         + `nwr${b}["name"]["water"~"^(reservoir|lake)$"];nwr${b}["name"]["natural"="beach"];nwr${b}["name"]["landuse"="forest"]["name"~"Orman|Koru|Mesire|Tabiat",i];);out center tags 400;`;
-      const ac = new AbortController(); setTimeout(()=>ac.abort(), 6000);
-      const r = await fetch('https://overpass-api.de/api/interpreter', {signal:ac.signal, method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
-      if(!r.ok) return [];
+      const els = await overpass(q, 8000);
       const seen = new Set();
-      return ((await r.json()).elements||[]).map(e=>{
+      return els.map(e=>{
         const t = e.tags||{}, la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon, k = osmKind(t);
         if(!la || !lo || !k || !t.name) return null;
         if(isEvent(t.name) || t.railway || t.public_transport || t.highway || t.route || /^(tram|railway|vehicle|aircraft|locomotive|milestone|boundary_stone)$/.test(t.historic||'') || TRANSIT.test(t.name)) return null;
@@ -274,11 +293,9 @@ const Gezi = (() => {
     box.hidden = false; box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'Aranıyor…':'Looking…'}</p>`;
     let list = [];
     try{
-      const ac = new AbortController(); setTimeout(()=>ac.abort(), 8000);
       const a = `(around:1200,${lat},${lng})`;
       const q = `[out:json][timeout:10];(nwr${a}["name"]["amenity"~"^(restaurant|cafe|fast_food|ice_cream)$"];nwr${a}["name"]["shop"~"^(pastry|confectionery|bakery)$"];);out center tags 300;`;
-      const r = await fetch('https://overpass-api.de/api/interpreter', {signal:ac.signal, method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
-      const els = r.ok ? ((await r.json()).elements||[]) : [];
+      const els = await overpass(q, 9000);
       const seen = new Set(), ref = pos && dist(pos,{lat,lng}) < 3000 ? pos : {lat,lng};
       list = els.map(e=>{
         const t = e.tags||{}, la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon; if(!la||!lo||!t.name) return null;
@@ -290,8 +307,9 @@ const Gezi = (() => {
         const local = !!EAT.slice(0,10).find(x=>x[0].test(hay)) || /çay bahçesi|lokanta|esnaf|ocakbaşı|kahvaltı/i.test(t.name);
         return {name:t.name, kind: lang==='tr'?kind[1]:kind[2], lat:la, lng:lo, d:dist(ref,{lat:la,lng:lo}), local, quick: t.amenity==='fast_food'};
       }).filter(Boolean).sort((x,y)=> (y.local-x.local) || (x.quick-y.quick) || (x.d-y.d));
-    }catch(e){ list = []; }
+    }catch(e){ list = null; }
     if(eatKey !== key) return;
+    if(list===null){ box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'Harita servisi şu an cevap vermedi.':'The map service did not respond.'}</p><button class="eatmore" id="eatRetry">${lang==='tr'?'Tekrar dene':'Try again'}</button>`; $('eatRetry').onclick = () => { eatKey=''; loadEat(lat, lng, label); }; return; }
     if(!list.length){ box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'Bu çevrede harita verisinde kayıtlı yer bulunamadı.':'No places recorded in the map data around here.'}</p>`; return; }
     const top = list.slice(0, 30), shown = 6;
     const row = x => `<a class="eat" target="_blank" rel="noopener" href="${walkLink(x)}"><span class="t"><b>${esc(x.name)}</b><span>${esc(x.kind)}</span></span><span class="d">${fmt(x.d)}</span></a>`;
@@ -348,12 +366,10 @@ const Gezi = (() => {
     if((bb[2]-bb[0])*(bb[3]-bb[1]) > 0.02) { extras=[]; return; }   /* çok geniş alanlarda (ilçe geneli) arama yapma */
     const key = bb.map(x=>x.toFixed(3)).join(','); if(key===extraBox){ assignExtras(); return; } extraBox = key;
     try{
-      const ac = new AbortController(); setTimeout(()=>ac.abort(), 8000);
       const B = `(${bb.join(',')})`;
       const q = `[out:json][timeout:10];(nwr${B}["name"]["tourism"~"^(viewpoint|attraction|artwork|museum)$"];nwr${B}["name"]["historic"]["wikidata"];`
         + `nwr${B}["name"]["amenity"~"^(cafe|restaurant)$"]["wikidata"];nwr${B}["name"]["leisure"~"^(park|garden)$"]["wikidata"];nwr${B}["name"]["man_made"~"^(lighthouse|tower)$"]["historic"];);out center tags 200;`;
-      const r = await fetch('https://overpass-api.de/api/interpreter', {signal:ac.signal, method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
-      const els = r.ok ? ((await r.json()).elements||[]) : [];
+      const els = await overpass(q, 9000);
       const seen = new Set();
       extraPool = els.map(e=>{
         const t = e.tags||{}, la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon; if(!la||!lo||!t.name || seen.has(t.name)) return null; seen.add(t.name);
@@ -365,7 +381,7 @@ const Gezi = (() => {
         return {id:'x'+e.type[0]+e.id, lat:la, lng:lo, title:t.name, extra:true, score, img:'',
           [lang]:{ad:t.name, kisa:kind, metin: desc || (lang==='tr'?`${t.name}, rotanın iki durağı arasında, yolunun üstünde kalan bir ${kind.toLocaleLowerCase('tr')}. Geçerken uğramaya değer.`:`${t.name} is a ${kind.toLowerCase()} right on your way between two stops. Worth a quick stop as you pass.`), rehber:true}};
       }).filter(Boolean);
-    }catch(e){ extraPool = []; }
+    }catch(e){ extraPool = []; extraBox = ''; }
     assignExtras(); mapKey=''; App.refresh();
   }
 
