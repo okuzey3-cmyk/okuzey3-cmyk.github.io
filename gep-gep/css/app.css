@@ -770,3 +770,5 @@ body.mapfull .mapcard{background:#14100f}
 .wx .wxi li{font-size:13.5px;line-height:1.5;color:var(--ink2);margin:4px 0}
 
 .foot .ver{display:block;margin-top:6px;font-size:11px;color:var(--ink3);opacity:.6;text-align:center}
+
+.wx[hidden]{display:none!important}

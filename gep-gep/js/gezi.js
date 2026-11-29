@@ -165,10 +165,10 @@ const Gezi = (() => {
      Biri reddederse yedek sunucuyu dene; hepsi başarısızsa hata fırlat ("yer yok" ile karıştırılmasın). ---------- */
   const OVP = ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
   let ovpChain = Promise.resolve();
-  function overpass(q, ms){
+  function overpass(q, ms, tries){
     const run = async () => {
       let lastErr;
-      for(const url of OVP){
+      for(const url of OVP.slice(0, tries||2)){
         const ac = new AbortController(), tm = setTimeout(()=>ac.abort(), ms||9000);
         try{
           const r = await fetch(url, {signal:ac.signal, method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
@@ -224,7 +224,7 @@ const Gezi = (() => {
         + `nwr${a}["name"]["man_made"~"^(pier|lighthouse|tower|bridge|water_tower)$"];nwr${a}["name"]["natural"~"^(peak|cave_entrance|spring|cliff)$"];`
         + `nwr${b}["name"]["tourism"="picnic_site"];nwr${b}["name"]["leisure"~"^(picnic_site|nature_reserve)$"];nwr${b}["name"]["waterway"="dam"];`
         + `nwr${b}["name"]["water"~"^(reservoir|lake)$"];nwr${b}["name"]["natural"="beach"];nwr${b}["name"]["landuse"="forest"]["name"~"Orman|Koru|Mesire|Tabiat",i];);out center tags 400;`;
-      const els = await overpass(q, 8000);
+      const els = await overpass(q, 4500, 1);
       const seen = new Set();
       return els.map(e=>{
         const t = e.tags||{}, la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon, k = osmKind(t);
@@ -257,7 +257,7 @@ const Gezi = (() => {
         (j.query?.pages||[]).forEach(p=>{ const q = p.pageprops?.wikibase_item; if(q) qids[q] = p.pageid; });
       }
       const list = Object.keys(qids); if(!list.length) return null;
-      const ac = new AbortController(); setTimeout(()=>ac.abort(), 8000);
+      const ac = new AbortController(); setTimeout(()=>ac.abort(), 4000);
       const sparql = `SELECT ?i ?sl ?bad ?soft WHERE { VALUES ?i { ${list.map(q=>'wd:'+q).join(' ')} }
         OPTIONAL { ?i wikibase:sitelinks ?sl }
         OPTIONAL { VALUES ?b { ${NOT_PLACE.map(q=>'wd:'+q).join(' ')} } ?i wdt:P31/wdt:P279* ?b . BIND(1 AS ?bad) }
@@ -438,7 +438,7 @@ const Gezi = (() => {
     if(label && window.REHBER && REHBER.stopsFor(label)){ useCurated(label); manual=false; storyOpen=false; return App.refresh(); }
     loadingNear=true; netErr=false; Voice.stop(); App.refresh();
     try{
-      const osmP = osmPlaces(lat, lng);
+      const osmP = Promise.race([osmPlaces(lat, lng), new Promise(r=>setTimeout(()=>r([]), 5000))]);
       const g = await wiki({action:'query', list:'geosearch', gscoord:`${lat}|${lng}`, gsradius:10000, gslimit:200});
       let c = (g.query?.geosearch||[]).filter(x=>isSight(x.title)).sort((a,b)=>a.dist-b.dist).slice(0,120);
       const wd = await wdCheck(c.map(x=>x.pageid));
