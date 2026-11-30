@@ -237,8 +237,9 @@ const Gezi = (() => {
     park:{tr:'Park',en:'Park'}, iskele:{tr:'İskele',en:'Pier'}, fener:{tr:'Fener',en:'Lighthouse'}, kule:{tr:'Kule',en:'Tower'},
     sanat:{tr:'Sanat eseri',en:'Artwork'}, anit:{tr:'Anıt',en:'Monument'},
     cesme:{tr:'Çeşme',en:'Fountain'}, kultur:{tr:'Kültür mekânı',en:'Cultural venue'}, carsi:{tr:'Çarşı',en:'Market'}, kopru:{tr:'Köprü',en:'Bridge'}, dogal:{tr:'Doğal güzellik',en:'Natural feature'}, liman:{tr:'Marina',en:'Marina'},
-    mesire:{tr:'Mesire alanı',en:'Picnic area'}, baraj:{tr:'Baraj',en:'Dam'}, plaj:{tr:'Plaj',en:'Beach'}, doga:{tr:'Doğa alanı',en:'Nature area'}, gol:{tr:'Göl',en:'Lake'}
+    mesire:{tr:'Mesire alanı',en:'Picnic area'}, baraj:{tr:'Baraj',en:'Dam'}, plaj:{tr:'Plaj',en:'Beach'}, doga:{tr:'Doğa alanı',en:'Nature area'}, gol:{tr:'Göl',en:'Lake'}, sahil:{tr:'Sahil yürüyüşü',en:'Seaside walk'}
   };
+  const isSahil = t => /sahil|kordon|yürüyüş yolu|promenade|boardwalk|seafront/.test((t.name||'').toLocaleLowerCase('tr')) && (/^(footway|pedestrian|cycleway|path)$/.test(t.highway||'') || t.leisure==='promenade' || t.leisure==='park');
   function osmKind(t){
     if(t.tourism==='picnic_site'||t.leisure==='picnic_site') return 'mesire';
     if(t.waterway==='dam'||t.water==='reservoir') return 'baraj';
@@ -274,17 +275,17 @@ const Gezi = (() => {
         + `nwr${a}["name"]["leisure"~"^(park|garden|picnic_site|nature_reserve|marina)$"];`
         + `nwr${a}["name"]["man_made"~"^(pier|lighthouse|tower|bridge|water_tower)$"];nwr${a}["name"]["natural"~"^(peak|cave_entrance|spring|cliff)$"];`
         + `nwr${b}["name"]["tourism"="picnic_site"];nwr${b}["name"]["leisure"~"^(picnic_site|nature_reserve)$"];nwr${b}["name"]["waterway"="dam"];`
-        + `nwr${b}["name"]["water"~"^(reservoir|lake)$"];nwr${b}["name"]["natural"="beach"];nwr${b}["name"]["landuse"="forest"]["name"~"Orman|Koru|Mesire|Tabiat",i];);out center tags 400;`;
+        + `nwr${b}["name"~"[Ss]ahil|SAHİL|[Kk]ordon|KORDON|[Yy]ürüyüş [Yy]olu|[Pp]romenade|[Bb]oardwalk"]["highway"~"^(footway|pedestrian|cycleway|path)$"];nwr${b}["name"~"[Ss]ahil|SAHİL|[Kk]ordon|KORDON"]["leisure"~"^(park|promenade)$"];nwr${b}["name"]["leisure"="promenade"];nwr${b}["name"]["water"~"^(reservoir|lake)$"];nwr${b}["name"]["natural"="beach"];nwr${b}["name"]["landuse"="forest"]["name"~"Orman|Koru|Mesire|Tabiat",i];);out center tags 400;`;
       let els;
       try{ els = await overpass(q, 4500, 1); }
       catch(err){ els = await nomEls(['tourist attraction','viewpoint','mosque','park','museum'], lat0, lng0, 3); }
       const seen = new Set();
       return els.map(e=>{
-        const t = e.tags||{}, la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon, k = osmKind(t);
+        const t = e.tags||{}, la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon, k = isSahil(t) ? 'sahil' : osmKind(t);
         if(!la || !lo || !k || !t.name) return null;
-        if(isEvent(t.name) || t.railway || t.public_transport || t.highway || t.route || /^(tram|railway|vehicle|aircraft|locomotive|milestone|boundary_stone)$/.test(t.historic||'') || TRANSIT.test(t.name)) return null;
+        if(isEvent(t.name) || t.railway || t.public_transport || (t.highway && k!=='sahil') || t.route || /^(tram|railway|vehicle|aircraft|locomotive|milestone|boundary_stone)$/.test(t.historic||'') || TRANSIT.test(t.name)) return null;
         if(/^(yes|no)$/i.test(t.name) || seen.has(t.name.toLowerCase())) return null; seen.add(t.name.toLowerCase());
-        const strong = !!(/^(mesire|baraj|plaj|doga|gol)$/.test(k) || t.wikipedia || t.wikidata || (t.historic && k!=='anit') || k==='muze' || k==='gezi' || k==='manzara' || k==='iskele');
+        const strong = !!(/^(mesire|baraj|plaj|doga|gol|sahil)$/.test(k) || t.wikipedia || t.wikidata || (t.historic && k!=='anit') || k==='muze' || k==='gezi' || k==='manzara' || k==='iskele');
         /* Sıradan yerler (isimli her park, her mahalle camisi, su kulesi) ancak tarihî ya da kayıtlı ise girer */
         const notable = !!(t.wikipedia || t.wikidata || t.historic || t.heritage || t.start_date || t.architect || t.tourism);
         if((k==='park' || k==='kule' || k==='kultur' || k==='carsi') && !notable) return null;
@@ -551,7 +552,7 @@ const Gezi = (() => {
       const nm = x => x.toLocaleLowerCase('tr').replace(/[^a-zçğıöşü0-9]/g,'');
       const buildOsm = async (osmAll, wikiStops) => {
       const fresh = osmAll.filter(o=>!wikiStops.some(w=>dist(o,w)<25 || nm(w.title).includes(nm(o.title)) || nm(o.title).includes(nm(w.title))))
-        .map(o=>({...o, d:dist(o,{lat,lng})})).filter(o=>o.d<=(/^(mesire|baraj|plaj|doga|gol)$/.test(o.kind)?6000:3000)).sort((a,b)=>a.d-b.d);
+        .map(o=>({...o, d:dist(o,{lat,lng})})).filter(o=>o.d<=(/^(mesire|baraj|plaj|doga|gol|sahil)$/.test(o.kind)?6000:3000)).sort((a,b)=>a.d-b.d);
       const pick = [...fresh.filter(o=>!o._plain), ...fresh.filter(o=>o._plain).slice(0,3)].sort((a,b)=>a.d-b.d).slice(0, 50);
       const wpTitle = {};   /* OSM'de wikipedia etiketi olanların metnini Vikipedi'den al */
       await Promise.all(pick.filter(o=>/^(tr|en):/.test(o.wp)).map(async o=>{ try{
@@ -567,8 +568,8 @@ const Gezi = (() => {
                         tg.description || tg['description:tr'] || ''].filter(Boolean).join(' ');
         const enBits = [yil ? `Built in ${yil}.` : '', by ? `Architect: ${by}.` : '', tg.heritage ? 'It is a protected heritage site.' : '',
                         tg['description:en'] || ''].filter(Boolean).join(' ');
-        const tr = ex || `${o.title}, ${where} bulunan bir ${k.tr.toLocaleLowerCase('tr')}. ${trBits || 'Kalabalık rehberlerde pek yer almayan, çevrenin kendi köşelerinden biridir; yerindeki bilgi levhası hikâyesini anlatır.'}`;
-        const en = ex || `${o.title} is a ${k.en.toLowerCase()} ${label?'in '+label:'in this area'}. ${enBits || 'It rarely appears in the big guidebooks, one of the area\'s own corners; the sign on site tells its story.'}`;
+        const tr = ex || (o.kind==='sahil' ? `${o.title}, ${where} deniz kıyısında yürüyüş için kullanılan bir yol. Kıyı boyunca yürüyüp denizi izleyebilir, çay ya da kahve molası verebilirsin; gün batımında en güzel hâlini alır.` : `${o.title}, ${where} bulunan bir ${k.tr.toLocaleLowerCase('tr')}. ${trBits || 'Kalabalık rehberlerde pek yer almayan, çevrenin kendi köşelerinden biridir; yerindeki bilgi levhası hikâyesini anlatır.'}`);
+        const en = ex || (o.kind==='sahil' ? `${o.title} is a seaside path ${label?'in '+label:'in this area'}. Walk along the shore, watch the sea and stop for tea or coffee; it looks its best at sunset.` : `${o.title} is a ${k.en.toLowerCase()} ${label?'in '+label:'in this area'}. ${enBits || 'It rarely appears in the big guidebooks, one of the area\'s own corners; the sign on site tells its story.'}`);
         const kisaTr = yil ? `${k.tr} · ${yil}` : k.tr, kisaEn = yil ? `${k.en} · ${yil}` : k.en;
         return {id:o.id, lat:o.lat, lng:o.lng, img:'', osm:true, far:false, title:o.title, gizli:!o.wp,
           [lang]:{ad:o.title, kisa: lang==='tr'?kisaTr:kisaEn, metin: lang==='tr'?tr:en, rehber:!ex}};
