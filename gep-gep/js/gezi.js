@@ -412,14 +412,14 @@ const Gezi = (() => {
   async function doPicnic(lat, lng, key){
     const box = $('picnic'), tr = lang==='tr', la = snap(lat), lo = snap(lng), head = `<h4>${tr?'Yakında piknik ve mesire':'Picnic spots nearby'}</h4>`;
     box.innerHTML = head + `<p class="muted">${tr?'Aranıyor…':'Looking…'}</p>`;
-    let els = null;
+    let els = null, picErr = '';
     try{
       const a = `(around:7000,${la},${lo})`;
       const q = `[out:json][timeout:15];(nwr${a}["name"]["tourism"="picnic_site"];nwr${a}["name"]["leisure"="picnic_site"];nwr${a}["name"~"Mesire|MESİRE|Piknik|PİKNİK"]["leisure"~"^(park|garden|nature_reserve)$"];nwr${a}["name"~"Mesire|MESİRE|Piknik"]["landuse"~"^(recreation_ground|forest)$"];);out center tags 200;`;
       els = await overpass(q, 12000);
-    }catch(e){ els = null; }
+    }catch(e){ els = null; picErr = (e && e.message) || ''; }
     if(picnicKey !== key) return;
-    if(!els){ box.innerHTML = head + `<p class="muted">${tr?'Harita servisi şu an cevap vermedi.':'The map service did not respond.'}</p><button class="eatmore" id="picRetry">${tr?'Tekrar dene':'Try again'}</button>`; $('picRetry').onclick = () => doPicnic(lat, lng, key); return; }
+    if(!els){ box.innerHTML = head + `<p class="muted">${tr?'Harita servisi şu an cevap vermedi.':'The map service did not respond.'}</p>${picErr?`<p class="muted err">${esc(picErr)}</p>`:''}<button class="eatmore" id="picRetry">${tr?'Tekrar dene':'Try again'}</button>`; $('picRetry').onclick = () => doPicnic(lat, lng, key); return; }
     const ref = pos && dist(pos,{lat,lng}) < 3000 ? pos : {lat,lng}, seen = new Set();
     const list = els.map(e=>{ const t = e.tags||{}, y = e.lat ?? e.center?.lat, x = e.lon ?? e.center?.lon; if(!y||!x||!t.name) return null;
       const k = t.name.toLocaleLowerCase('tr'); if(seen.has(k)) return null; seen.add(k);
