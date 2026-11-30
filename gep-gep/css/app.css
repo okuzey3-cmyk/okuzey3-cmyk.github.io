@@ -774,3 +774,32 @@ body.mapfull .mapcard{background:#14100f}
 .wx[hidden]{display:none!important}
 
 .eatnear .err{font-size:11px;opacity:.6}
+
+/* --- s64: bildir, süreye göre rota, acil yerler, sesli semt, haritam --- */
+.report{display:block;text-align:center;margin:2px 0 4px;padding:10px;font-size:13px;color:var(--ink3);text-decoration:underline;text-underline-offset:3px}
+.budget{margin:0 0 10px}
+.budget .chips{display:flex;gap:8px;flex-wrap:wrap}
+.budget .chips button{padding:8px 14px;border-radius:99px;font-size:14px;font-weight:600;background:rgba(255,255,255,.07);color:var(--ink);border:1px solid transparent}
+.budget .chips button.on{background:color-mix(in srgb,var(--accent) 22%,transparent);border-color:color-mix(in srgb,var(--accent) 55%,transparent);color:var(--accent)}
+.budget p{margin-top:9px;font-size:14px;line-height:1.5;color:var(--ink2)}
+.budget p b{color:var(--ink)}
+.stop.over{opacity:.42}
+.urgent{margin-top:12px;padding:0}
+.urgent .urgbtn{display:block;width:100%;text-align:left;padding:16px 20px;background:none;color:inherit}
+.urgent .urgbtn b{display:block;font-size:16px;font-weight:600}
+.urgent .urgbtn span{display:block;font-size:13px;color:var(--ink3);margin-top:2px}
+.urgent h4{font-family:var(--serif);font-size:20px;font-weight:600;padding:18px 20px 0;margin:0 0 10px}
+.urgent .muted,.urgent small{display:block;margin:0 20px 12px;font-size:13px;color:var(--ink3)}
+.urgent .ug{margin:0 20px 10px}
+.urgent .ug>b{display:block;font-size:13px;font-weight:700;color:var(--accent);margin-bottom:2px}
+.urgent .eat{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid rgba(255,255,255,.07);text-decoration:none;color:inherit}
+.urgent .ug>b+.eat{border-top:none}
+.urgent .eat .t{flex:1;min-width:0}.urgent .eat .t b{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.urgent .eat .d{font-size:13px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.urgent .sos{display:block;margin:6px 20px 14px;padding:12px;text-align:center;border-radius:14px;font-weight:700;font-size:15px;text-decoration:none;background:rgba(220,70,60,.16);color:#ff8d82;border:1px solid rgba(220,70,60,.35)}
+.urgent .eatmore{margin:0 20px 10px;padding:9px 16px;border-radius:99px;font-size:14px;font-weight:600;background:rgba(255,255,255,.07);color:var(--ink)}
+.urgent[hidden]{display:none}
+.semtplay{display:inline-flex;align-items:center;gap:8px;margin:2px 0 12px;padding:9px 16px 9px 12px;border-radius:99px;font-size:14px;font-weight:600;background:color-mix(in srgb,var(--accent) 18%,transparent);color:var(--accent)}
+.semtplay svg{width:16px;height:16px;fill:currentColor}
+#visitMap{height:260px;background:#14100f}
+.vpin{width:14px;height:14px;border-radius:50%;background:var(--accent);border:2px solid #fff;box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 30%,transparent)}

@@ -89,6 +89,26 @@ const Log = (() => {
     return [[places.size, u.statCity], [v.length, u.statStop], [Journal.products().length, u.statProduct], [Journal.seen().length, u.statSeen]];
   }
 
+  let vmap = null, vmarks = [], vmKey = '';
+  function drawVisitMap(visits){
+    const blk = $('vmBlock'); if(!blk) return;
+    const pts = visits.filter(x=>x.lat && x.lng);
+    blk.hidden = !pts.length; if(!pts.length || !window.maplibregl) return;
+    const key = pts.map(x=>x.id).join()+lang; if(key===vmKey && vmap) return; vmKey = key;
+    $('vmTitle').textContent = lang==='tr' ? 'Gezdiğin yerler haritası' : 'Map of places you visited';
+    if(!vmap){
+      vmap = new maplibregl.Map({container:'visitMap', style:{version:8, sources:{}, layers:[{id:'bg', type:'background', paint:{'background-color':'#14100f'}}]},
+        center:[pts[0].lng, pts[0].lat], zoom:12, minZoom:3, maxZoom:17, attributionControl:false, dragRotate:false, fadeDuration:0});
+      vmap.addControl(new maplibregl.AttributionControl({compact:true, customAttribution:'<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}));
+      if(window.Gezi && Gezi.style) Gezi.style().then(st=>vmap.setStyle(st)).catch(()=>{});
+    } else vmap.resize();
+    vmarks.forEach(m=>m.remove()); vmarks = [];
+    const b = new maplibregl.LngLatBounds();
+    pts.forEach(x=>{ const el = document.createElement('div'); el.className = 'vpin'; el.title = x.ad;
+      vmarks.push(new maplibregl.Marker({element:el}).setLngLat([x.lng, x.lat]).addTo(vmap)); b.extend([x.lng, x.lat]); });
+    vmap.fitBounds(b, {padding:46, maxZoom:15.5, duration:0});
+  }
+
   function render(){
     const u = T();
     $('logEyebrow').textContent = u.logEyebrow; $('logTitle').textContent = u.logTitle; $('logIntro').textContent = u.logIntro;
@@ -151,6 +171,6 @@ const Log = (() => {
     $('clearBtn').onclick = () => { if(confirm(u.clearConfirm)){ Store.clearAll(); toast(u.cleared); render(); } };
   }
 
-  return { render, play(){} };
+  return { render, play(){}, drawVisitMap };
 })();
 App.register('log', Log);

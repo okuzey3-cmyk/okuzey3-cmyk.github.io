@@ -116,6 +116,15 @@ const Gezi = (() => {
       Store.set(ck, out); return out;
     }catch(e){ return null; }
   }
+  const cutText = (t, n) => { t = String(t||'').replace(/\s+/g,' ').trim(); if(t.length <= n) return t; const c = t.slice(0, n), i = Math.max(c.lastIndexOf('. '), c.lastIndexOf('! '), c.lastIndexOf('? ')); return i > 200 ? c.slice(0, i+1) : c; };
+  function addListen(box, name, text, foodTxt){
+    const h = box.querySelector('h4'); if(!h || !text) return;
+    const id = 'semt-'+name, full = cutText(text, 900) + (foodTxt ? ' ' + foodTxt : '');
+    const b = document.createElement('button'); b.className = 'semtplay'; h.after(b);
+    const paint = () => { const on = Voice.is(id); b.innerHTML = (on?ICON.pause:ICON.play) + `<span>${lang==='tr' ? (on?'Durdur':'Mahalle hikâyesini dinle') : (on?'Stop':'Listen to the area story')}</span>`; };
+    b.onclick = () => { Voice.toggle(id, full, paint); paint(); };
+    paint(); const iv = setInterval(()=>{ if(!b.isConnected){ clearInterval(iv); return; } paint(); }, 1000);
+  }
   async function showIntro(name){
     const box = $('semtInfo'); if(!box) return; const my = name; box.dataset.for = name;
     { const c0 = center || (stops[0] ? {lat:stops[0].lat, lng:stops[0].lng} : pos); if(c0) loadEat(c0.lat, c0.lng, name); }
@@ -132,12 +141,14 @@ const Gezi = (() => {
       if(best){ fdName = best.n; items = pick(best.n); }
     }
     const L = lang==='tr' ? 'tr' : 'en';
+    const foodSay = items.length ? (L==='tr' ? 'Buraya gelmişken şunları dene: ' : 'While you are here, try: ') + items.slice(0,4).map(x=>x[L][0]).join(', ') + '.' : '';
     const food = items.length ? `<div class="food"><b>${fdName!==name ? (L==='tr'?`Yakınında ne yenir? · ${esc(fdName)}`:`What to eat nearby · ${esc(fdName)}`) : (L==='tr'?'Buraya gelmişken bunları ye':'What to eat here')}</b>
       <ul>${items.slice(0,8).map(x=>`<li><strong>${esc(x[L][0])}</strong><span>${esc(x[L][1])}</span></li>`).join('')}</ul></div>` : '';
-    if(own){ box.hidden = false; box.innerHTML = `<h4>${esc(name)}</h4><p>${esc(own[lang]||own.tr)}</p>${food}<small>${lang==='tr'?'Gep Gep rehberi':'Gep Gep guide'}</small>`; return; }
+    if(own){ box.hidden = false; box.innerHTML = `<h4>${esc(name)}</h4><p>${esc(own[lang]||own.tr)}</p>${food}<small>${lang==='tr'?'Gep Gep rehberi':'Gep Gep guide'}</small>`; addListen(box, name, own[lang]||own.tr, foodSay); return; }
     const r = await semtIntro(name); if(box.dataset.for !== my) return;
     if(!r || !r.text){ if(food){ box.hidden=false; box.innerHTML = `<h4>${esc(name)}</h4>${food}`; } else box.hidden = true; return; }
     box.hidden = false; box.innerHTML = `<h4>${esc(r.title)}</h4><p>${esc(r.text)}</p>${food}<small><a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:inherit">${esc(T().src)}</a></small>`;
+    addListen(box, name, r.text, foodSay);
   }
   function renderSemt(){
     const el = $('semt'), el2 = $('semt2'); if(!el) return;
@@ -885,6 +896,73 @@ If you cannot identify it confidently, set "emin": false, describe what you see 
       if(Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) stepStop(dx < 0 ? 1 : -1);
     }, {passive:true});
   }
+  function reportLink(s, t){
+    const ver = (document.getElementById('ver')||{}).textContent || '';
+    const sub = (lang==='tr'?'Gep Gep düzeltme: ':'Gep Gep correction: ') + t.ad;
+    const body = (lang==='tr'?'Yer: ':'Place: ') + t.ad + ' (' + placeName + ')\n' + (lang==='tr'?'Konum: ':'Location: ') + s.lat.toFixed(5) + ', ' + s.lng.toFixed(5) + '\n' + (lang==='tr'?'Sürüm: ':'Version: ') + ver + '\n\n' + (lang==='tr'?'Hatalı olan:\n':'What is wrong:\n');
+    return 'mailto:' + esc(GEP.contact||'') + '?subject=' + encodeURIComponent(sub) + '&body=' + encodeURIComponent(body);
+  }
+  /* Süreye göre rota: sıradaki duraklardan hangileri seçilen süreye sığar (yürüyüş ~4 km/s, durak başına 10 dk) */
+  let budget = Store.get('budget', 0);
+  function budgetFit(min){
+    let t = 0, n = 0, m = 0, prev = pos || stops[0];
+    for(const x of stops){ const leg = prev ? dist(prev, x) : 0, add = leg/70 + 10; if(n >= 1 && t + add > min) break; t += add; m += leg; n++; prev = x; }
+    return {n, t:Math.round(t/5)*5, m};
+  }
+  function renderBudget(){
+    const el = $('budget'); if(!el) return;
+    if(stops.length < 3 || finding()){ el.innerHTML = ''; return; }
+    const opts = [[0, lang==='tr'?'Hepsi':'All'], [60, lang==='tr'?'1 saat':'1 hour'], [120, lang==='tr'?'2 saat':'2 hours'], [180, lang==='tr'?'3 saat':'3 hours']];
+    const fit = budget ? budgetFit(budget) : null;
+    el.innerHTML = `<div class="chips">${opts.map(([m,l])=>`<button data-b="${m}" class="${budget===m?'on':''}">${l}</button>`).join('')}</div>` +
+      (fit ? `<p>${lang==='tr' ? `Vaktin ${budget/60} saat: ilk <b>${fit.n} durak</b> yeter, yaklaşık ${fit.t} dk ve ${fmt(fit.m)} yürüyüş.` : `With ${budget/60} h: the first <b>${fit.n} stops</b> fit, about ${fit.t} min and ${fmt(fit.m)} of walking.`}</p>` : `<p>${lang==='tr'?'Ne kadar vaktin var? Seç, rotayı ona göre kısaltayım.':'How much time do you have? Pick and I will shorten the route.'}</p>`);
+    el.querySelectorAll('[data-b]').forEach(b=>b.onclick = () => { budget = +b.dataset.b; Store.set('budget', budget); App.refresh(); });
+  }
+  /* Yakında eczane, hastane, tuvalet */
+  let urgentKey = '', urgentState = 'idle';
+  function renderUrgent(){
+    const box = $('urgent'); if(!box) return;
+    const c0 = pos || center || stops[0];
+    if(!c0 || finding()){ box.hidden = true; return; }
+    const k = snap(c0.lat)+','+snap(c0.lng)+lang; box.hidden = false;
+    if(k === urgentKey && urgentState !== 'idle') return;
+    urgentKey = k; urgentState = 'idle';
+    box.innerHTML = `<button class="urgbtn" id="urgGo"><b>${lang==='tr'?'Yakında eczane, hastane, tuvalet':'Pharmacy, hospital, toilets nearby'}</b><span>${lang==='tr'?'Acil lazım olursa tek dokunuşla göster':'Show them in one tap'}</span></button>`;
+    $('urgGo').onclick = () => loadUrgent(c0, k);
+  }
+  async function loadUrgent(c0, k){
+    const box = $('urgent'), la = snap(c0.lat), lo = snap(c0.lng), tr = lang==='tr';
+    urgentState = 'load'; box.innerHTML = `<h4>${tr?'Yakında acil yerler':'Nearby essentials'}</h4><p class="muted">${tr?'Aranıyor…':'Looking…'}</p>`;
+    let els = null;
+    try{
+      const q = `[out:json][timeout:15];(nwr(around:1500,${la},${lo})["amenity"~"^(pharmacy|toilets)$"];nwr(around:4000,${la},${lo})["amenity"="hospital"];);out center tags 250;`;
+      els = await overpass(q, 12000);
+    }catch(e){ try{ els = await nomEls(['pharmacy','hospital','public toilet'], c0.lat, c0.lng, 3); }catch(e2){ els = null; } }
+    if(urgentKey !== k) return;
+    const call = `<a class="sos" href="tel:112">${tr?'Acil durumda 112’yi ara':'In an emergency call 112'}</a>`;
+    if(!els){ urgentState = 'idle'; box.innerHTML = `<h4>${tr?'Yakında acil yerler':'Nearby essentials'}</h4><p class="muted">${tr?'Harita servisi şu an cevap vermedi.':'The map service did not respond.'}</p><button class="eatmore" id="urgRetry">${tr?'Tekrar dene':'Try again'}</button>${call}`; $('urgRetry').onclick = () => loadUrgent(c0, k); return; }
+    const ref = pos && dist(pos, c0) < 3000 ? pos : c0;
+    const mk = [['pharmacy', tr?'Eczane':'Pharmacy', tr?'Eczane':'Pharmacy'], ['hospital', tr?'Hastane':'Hospital', tr?'Hastane':'Hospital'], ['toilets', tr?'Tuvalet':'Toilet', tr?'Umumi tuvalet':'Public toilet']];
+    const groups = mk.map(([a, title, fb]) => {
+      const seen = new Set(), list = els.filter(e=>e.tags && e.tags.amenity===a).map(e=>{ const la2 = e.lat ?? e.center?.lat, lo2 = e.lon ?? e.center?.lon; if(!la2||!lo2) return null;
+        return {name:e.tags.name||fb, lat:la2, lng:lo2, d:dist(ref,{lat:la2,lng:lo2})}; }).filter(Boolean).sort((x,y)=>x.d-y.d)
+        .filter(x=>{ const kk = x.name+Math.round(x.lat*2000)+Math.round(x.lng*2000); if(seen.has(kk)) return false; seen.add(kk); return true; }).slice(0,3);
+      return list.length ? `<div class="ug"><b>${title}</b>${list.map(x=>`<a class="eat" target="_blank" rel="noopener" href="${walkLink(x)}"><span class="t"><b>${esc(x.name)}</b></span><span class="d">${fmt(x.d)}</span></a>`).join('')}</div>` : '';
+    }).join('');
+    urgentState = 'done';
+    box.innerHTML = `<h4>${tr?'Yakında acil yerler':'Nearby essentials'}</h4>${groups || `<p class="muted">${tr?'Çevrede kayıtlı yer bulunamadı.':'No recorded places around here.'}</p>`}${call}<small>${tr?'Harita verisinden (© OpenStreetMap). Nöbetçi olup olmadığını ve açık olduğunu gitmeden kontrol et.':'From map data (© OpenStreetMap). Check opening hours and on-duty status before you go.'}</small>`;
+  }
+  /* Gezdiklerim: kayıtlı (internetsiz) rotalar ve gezilen yerlerin haritası */
+  function renderMine(){
+    const tr = lang==='tr', routes = Journal.routes(), blk = $('savedBlock'); if(!blk) return;
+    blk.hidden = !routes.length;
+    if(routes.length){
+      $('savedBTitle').textContent = tr ? 'Kayıtlı rotalar' : 'Saved routes'; $('savedBMeta').textContent = tr ? 'internetsiz açılır' : 'opens offline';
+      $('savedList').innerHTML = routes.map(r=>`<button class="stop" data-sr="${esc(r.key)}"><span class="th"><b>🗺</b></span><span class="t"><b>${esc(r.place)}</b><span>${esc(T().stopsN(r.stops.length))}</span></span></button>`).join('');
+      $('savedList').querySelectorAll('[data-sr]').forEach(b=>b.onclick = () => { const r = Journal.routes().find(x=>x.key===b.dataset.sr); if(r){ openSaved(r); window.scrollTo({top:0, behavior:'smooth'}); } });
+    }
+    if(typeof Log !== 'undefined' && Log.drawVisitMap) Log.drawVisitMap(Journal.visits());
+  }
   let lastKey = '';
   const finding = () => !picked && placeName==='Galata' && (loadingNear || (geoState==='wait' && !pos));
   function render(){
@@ -900,7 +978,7 @@ If you cannot identify it confidently, set "emin": false, describe what you see 
     }
     $('routeTitle').textContent = u.route; $('routeMeta').textContent = u.stopsN(stops.length);
     $('mapTitle').textContent = u.mapTitle; $('mapMe').textContent = pos ? u.mapMe : '';
-    renderSemt();
+    renderSemt(); renderBudget(); renderUrgent();
     { const c0 = pos || center || stops[0]; if(c0) loadWx(c0.lat, c0.lng); renderWx(u); }
     $('q').placeholder = u.searchPh; $('qBtn').textContent = u.searchBtn;
     $('camBtn').innerHTML = ICON.camera + esc(u.cam);
@@ -955,7 +1033,8 @@ If you cannot identify it confidently, set "emin": false, describe what you see 
         <button class="check ${isDone?'on':''}" id="check" aria-label="${esc(isDone?u.unmark:u.markVisited)}" title="${esc(isDone?u.unmark:u.markVisited)}">${ICON.check}</button>
       </div>
       <div class="story ${storyOpen?'open':''}">${esc(t.metin)}${s.wiki?`<div class="src">${esc(t.rehber?u.srcAi:u.src)}</div>`:''}</div>
-      <button class="toggle" id="toggle">${esc(storyOpen?u.hide:u.read)}</button>`;
+      <button class="toggle" id="toggle">${esc(storyOpen?u.hide:u.read)}</button>
+      <a class="report" href="${reportLink(s, t)}">${lang==='tr'?'Yanlış bilgi var mı? Bildir':'Spot a mistake? Report it'}</a>`;
     $('now').querySelectorAll('[data-step]').forEach(b=>b.onclick = e => { e.stopPropagation(); stepStop(+b.dataset.step); });
     const md = $('now').querySelector('.media'); if(md && slideDir){ md.classList.add(slideDir>0?'from-r':'from-l'); slideDir = 0; }
     $('toggle').onclick = () => { storyOpen=!storyOpen; App.refresh(); };
@@ -968,8 +1047,9 @@ If you cannot identify it confidently, set "emin": false, describe what you see 
 
     /* rota listesi */
     const th = (x, inner) => `<span class="th ${x.img?'has':''}">${x.img?`<img src="${esc(x.img)}" alt="" loading="lazy" onerror="this.remove()">`:''}<b>${inner}</b></span>`;
+    const fitN = budget && stops.length >= 3 ? budgetFit(budget).n : stops.length;
     $('route').innerHTML = stops.map((x,i)=>{ const tx=txt(x), done=v.has(x.id); return `
-      <button class="stop ${x.id===selected?'sel':''} ${done?'visited':''}" data-id="${x.id}">
+      <button class="stop ${x.id===selected?'sel':''} ${done?'visited':''} ${i>=fitN?'over':''}" data-id="${x.id}">
         ${th(x, done?'✓':i+1)}
         <span class="t"><b>${esc(tx.ad)}${wxBadge(x)}</b><span>${x.gizli?"★ ":""}${esc(tx.kisa || (pos?fmt(dist(pos,x)):''))}</span></span>
         <span class="d">${pos && tx.kisa ? fmt(dist(pos,x)) : ''}</span>
@@ -989,7 +1069,7 @@ If you cannot identify it confidently, set "emin": false, describe what you see 
       </button>`; }).join('');
 
     document.querySelectorAll('#route .stop, #far .stop').forEach(b=>b.onclick=()=>select(b.dataset.id));
-    drawMap();
+    drawMap(); renderMine();
   }
 
   /* ---------- Galata durak fotoğrafları: Wikimedia Commons, yalnızca serbest lisanslı olanlar ----------
@@ -1139,7 +1219,7 @@ If you cannot identify it confidently, set "emin": false, describe what you see 
     if(mode==='near' && center) loadNear(center.lat, center.lng);
   }
 
-  return { init, locate, render, play, share, langChanged, openSaved, enter(){ setTimeout(()=>map && map.resize(), 50); },
+  return { init, locate, render, play, share, langChanged, openSaved, style: darkStyle, enter(){ setTimeout(()=>map && map.resize(), 50); },
            get pos(){ return pos; }, toggleVisited };
 })();
 App.register('gezi', Gezi);
