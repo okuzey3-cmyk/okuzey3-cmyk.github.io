@@ -375,13 +375,16 @@ const Gezi = (() => {
     if(eatKey !== key) return;
     if(list===null){ box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'Harita servisi şu an cevap vermedi.':'The map service did not respond.'} <span class="err">(${esc(ovpLastErr||'?')})</span></p><button class="eatmore" id="eatRetry">${lang==='tr'?'Tekrar dene':'Try again'}</button>`; $('eatRetry').onclick = () => { eatKey=''; loadEat(lat, lng, label); }; return; }
     if(!list.length){ box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'3 km çevrede harita verisinde kayıtlı yemek yeri bulunamadı.':'No places recorded in the map data around here.'}</p>`; return; }
-    const top = list.slice(0, 30), shown = 6;
+    const top = list.slice(0, 60); let shown = 5; const STEP = 10;
     const row = x => `<a class="eat" target="_blank" rel="noopener" href="${walkLink(x)}"><span class="t"><b>${esc(x.name)}</b><span>${esc(x.kind)}</span></span><span class="d">${fmt(x.d)}</span></a>`;
     box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4>
-      <div class="eats">${top.slice(0,shown).map(row).join('')}</div>
-      ${top.length>shown?`<div class="eats more" hidden>${top.slice(shown).map(row).join('')}</div><button class="eatmore">${lang==='tr'?`Tümünü göster (${top.length})`:`Show all (${top.length})`}</button>`:''}
-      <small>${lang==='tr'?'Harita verisinden (© OpenStreetMap). Reklam ya da öneri değildir; açık olup olmadığını gitmeden kontrol et.':'From map data (© OpenStreetMap). Not an ad or endorsement; check opening hours before you go.'}</small>`;
-    const mb = box.querySelector('.eatmore'); if(mb) mb.onclick = () => { box.querySelector('.eats.more').hidden = false; mb.remove(); };
+      <div class="eats"></div><button class="eatmore" hidden></button>
+      <small>${lang==='tr'?'Harita verisinden (© OpenStreetMap). Puan ya da temizlik bilgisi içermez; reklam ya da öneri değildir. Açık olup olmadığını gitmeden kontrol et.':'From map data (© OpenStreetMap). No ratings or hygiene info; not an ad or endorsement. Check opening hours before you go.'}</small>`;
+    const eb = box.querySelector('.eats'), mb = box.querySelector('.eatmore');
+    const draw = () => { eb.innerHTML = top.slice(0, shown).map(row).join(''); const left = top.length - shown;
+      mb.hidden = left <= 0; mb.textContent = lang==='tr' ? `Daha fazla göster (${left})` : `Show more (${left})`; };
+    mb.onclick = () => { shown += STEP; draw(); };
+    draw();
   }
 
   /* ---------- Rota konuma göre: en yakın duraktan başla ---------- */
