@@ -127,7 +127,7 @@ const Gezi = (() => {
   }
   async function showIntro(name){
     const box = $('semtInfo'); if(!box) return; const my = name; box.dataset.for = name;
-    { const c0 = center || (stops[0] ? {lat:stops[0].lat, lng:stops[0].lng} : pos); if(c0) loadEat(c0.lat, c0.lng, name); }
+    { const c0 = center || (stops[0] ? {lat:stops[0].lat, lng:stops[0].lng} : pos); if(c0){ loadEat(c0.lat, c0.lng, name); loadPicnic(c0.lat, c0.lng); } }
     const own = window.REHBER && REHBER.yazi[name];
     /* Ne yenir: semtin + bağlı olduğu ilçenin lezzetleri; konumla gelindiyse 3 km içindeki en yakın semt */
     const Ye = (window.REHBER && REHBER.yemek) || {};
@@ -341,13 +341,21 @@ const Gezi = (() => {
   ];
   const CHAIN = /starbucks|mcdonald|burger king|kfc|popeyes|domino|pizza hut|little caesars|subway|simit sarayı|gloria jean|caribou|espresso lab|tavuk dünyası|usta dönerci|baydöner|komagene|sbarro|arby|carl'?s jr|dunkin|krispy|mado|kahve dünyası|coffy|bigchefs|midpoint|happy moon|köfteci yusuf|hd iskender|pasaport pizza/i;
   let eatKey = '';
+  /* Yemek kartı kapalı başlar; dokununca açılır ve o zaman aranır (hem ekran sade, hem gereksiz istek yok) */
   async function loadEat(lat, lng, label){
     const box = $('eatNear'); if(!box) return;
     const key = lat.toFixed(3)+','+lng.toFixed(3)+lang; if(key===eatKey) return; eatKey = key;
+    const tr = lang==='tr';
+    box.hidden = false; box.classList.add('fold');
+    box.innerHTML = `<button class="urgbtn" id="eatOpen"><b>${tr?'Yakında yemek ve kafe':'Food and cafés nearby'}</b><span>${tr?'Dokununca açılır':'Tap to open'}</span></button>`;
+    $('eatOpen').onclick = () => { box.classList.remove('fold'); doEat(lat, lng, label, key); };
+  }
+  async function doEat(lat, lng, label, key){
+    const box = $('eatNear'); if(!box) return;
     box.hidden = false; box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'Aranıyor…':'Looking…'}</p>`;
     let list = [];
     const guard = setTimeout(()=>{ if(eatKey===key && box.querySelector('.muted') && /Aranıyor|Looking/.test(box.textContent)){
-      box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'Bu bölgede harita verisi geç geliyor.':'Map data is slow here.'}</p><button class="eatmore" id="eatRetry">${lang==='tr'?'Tekrar dene':'Try again'}</button>`; $('eatRetry').onclick = () => { eatKey=''; loadEat(lat, lng, label); }; } }, 40000);
+      box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'Bu bölgede harita verisi geç geliyor.':'Map data is slow here.'}</p><button class="eatmore" id="eatRetry">${lang==='tr'?'Tekrar dene':'Try again'}</button>`; $('eatRetry').onclick = () => { eatKey = key; doEat(lat, lng, label, key); }; } }, 40000);
     try{
       const Q = R => { const a = `(around:${R},${snap(lat)},${snap(lng)})`; return `[out:json][timeout:12];(nwr${a}["name"]["amenity"~"^(restaurant|cafe|fast_food|ice_cream|food_court)$"];nwr${a}["name"]["shop"~"^(pastry|confectionery|bakery)$"];);out center tags 300;`; };
       let els;
@@ -369,23 +377,62 @@ const Gezi = (() => {
         let kind = EAT.find(x=>x[0].test(hay));
         if(!kind) kind = t.amenity==='cafe' ? [null,'Kafe','Café'] : t.shop ? [null,'Fırın & pastane','Bakery'] : t.amenity==='fast_food' ? [null,'Hızlı yemek','Quick bite'] : [null,'Lokanta','Restaurant'];
         const local = !!EAT.slice(0,10).find(x=>x[0].test(hay)) || /çay bahçesi|lokanta|esnaf|ocakbaşı|kahvaltı/i.test(t.name);
-        return {name:t.name, kind: lang==='tr'?kind[1]:kind[2], lat:la, lng:lo, d:dist(ref,{lat:la,lng:lo}), local, quick: t.amenity==='fast_food'};
+        return {name:t.name, kind: lang==='tr'?kind[1]:kind[2], lat:la, lng:lo, d:dist(ref,{lat:la,lng:lo}), local, quick: t.amenity==='fast_food', cafe: t.amenity==='cafe' || t.amenity==='ice_cream' || !!t.shop};
       }).filter(Boolean).sort((x,y)=> (y.local-x.local) || (x.quick-y.quick) || (x.d-y.d));
     }catch(e){ list = null; }
     clearTimeout(guard);
     if(eatKey !== key) return;
-    if(list===null){ box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'Harita servisi şu an cevap vermedi.':'The map service did not respond.'} <span class="err">(${esc(ovpLastErr||'?')})</span></p><button class="eatmore" id="eatRetry">${lang==='tr'?'Tekrar dene':'Try again'}</button>`; $('eatRetry').onclick = () => { eatKey=''; loadEat(lat, lng, label); }; return; }
+    if(list===null){ box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'Harita servisi şu an cevap vermedi.':'The map service did not respond.'} <span class="err">(${esc(ovpLastErr||'?')})</span></p><button class="eatmore" id="eatRetry">${lang==='tr'?'Tekrar dene':'Try again'}</button>`; $('eatRetry').onclick = () => { eatKey = key; doEat(lat, lng, label, key); }; return; }
     if(!list.length){ box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4><p class="muted">${lang==='tr'?'3 km çevrede harita verisinde kayıtlı yemek yeri bulunamadı.':'No places recorded in the map data around here.'}</p>`; return; }
-    const top = list.slice(0, 60); let shown = 5; const STEP = 10;
+    const tr = lang==='tr', STEP = 10;
     const row = x => `<a class="eat" target="_blank" rel="noopener" href="${walkLink(x)}"><span class="t"><b>${esc(x.name)}</b><span>${esc(x.kind)}</span></span><span class="d">${fmt(x.d)}</span></a>`;
-    box.innerHTML = `<h4>${lang==='tr'?'Yakında yemek, çay, tatlı':'Food, tea and sweets nearby'}</h4>
-      <div class="eats"></div><button class="eatmore" hidden></button>
-      <small>${lang==='tr'?'Harita verisinden (© OpenStreetMap). Puan ya da temizlik bilgisi içermez; reklam ya da öneri değildir. Açık olup olmadığını gitmeden kontrol et.':'From map data (© OpenStreetMap). No ratings or hygiene info; not an ad or endorsement. Check opening hours before you go.'}</small>`;
-    const eb = box.querySelector('.eats'), mb = box.querySelector('.eatmore');
-    const draw = () => { eb.innerHTML = top.slice(0, shown).map(row).join(''); const left = top.length - shown;
-      mb.hidden = left <= 0; mb.textContent = lang==='tr' ? `Daha fazla göster (${left})` : `Show more (${left})`; };
-    mb.onclick = () => { shown += STEP; draw(); };
-    draw();
+    const groups = [[tr?'Yemek':'Food', list.filter(x=>!x.cafe).slice(0,40)], [tr?'Kafe, tatlı ve fırın':'Cafés, sweets and bakeries', list.filter(x=>x.cafe).slice(0,40)]].filter(g=>g[1].length);
+    box.innerHTML = `<h4>${tr?'Yakında yemek ve kafe':'Food and cafés nearby'}</h4>`
+      + groups.map((g,i)=>`<div class="eg" data-i="${i}"><b class="egt">${g[0]}</b><div class="eats"></div><button class="eatmore" hidden></button></div>`).join('')
+      + `<small>${tr?'Harita verisinden (© OpenStreetMap). Puan ya da temizlik bilgisi içermez; reklam ya da öneri değildir. Açık olup olmadığını gitmeden kontrol et.':'From map data (© OpenStreetMap). No ratings or hygiene info; not an ad or endorsement. Check opening hours before you go.'}</small>`;
+    groups.forEach((g,i)=>{
+      const el = box.querySelector(`.eg[data-i="${i}"]`), eb = el.querySelector('.eats'), mb = el.querySelector('.eatmore'); let shown = 4;
+      const draw = () => { eb.innerHTML = g[1].slice(0, shown).map(row).join(''); const left = g[1].length - shown;
+        mb.hidden = left <= 0; mb.textContent = tr ? `Daha fazla göster (${left})` : `Show more (${left})`; };
+      mb.onclick = () => { shown += STEP; draw(); };
+      draw();
+    });
+  }
+
+  /* ---------- Piknik ve mesire: kapalı kart, dokununca aranır ---------- */
+  let picnicKey = '';
+  function loadPicnic(lat, lng){
+    const box = $('picnic'); if(!box) return;
+    const key = lat.toFixed(3)+','+lng.toFixed(3)+lang; if(key===picnicKey) return; picnicKey = key;
+    const tr = lang==='tr';
+    box.hidden = false; box.classList.add('fold');
+    box.innerHTML = `<button class="urgbtn" id="picOpen"><b>${tr?'Yakında piknik ve mesire':'Picnic spots nearby'}</b><span>${tr?'Dokununca açılır':'Tap to open'}</span></button>`;
+    $('picOpen').onclick = () => { box.classList.remove('fold'); doPicnic(lat, lng, key); };
+  }
+  async function doPicnic(lat, lng, key){
+    const box = $('picnic'), tr = lang==='tr', la = snap(lat), lo = snap(lng), head = `<h4>${tr?'Yakında piknik ve mesire':'Picnic spots nearby'}</h4>`;
+    box.innerHTML = head + `<p class="muted">${tr?'Aranıyor…':'Looking…'}</p>`;
+    let els = null;
+    try{
+      const a = `(around:7000,${la},${lo})`;
+      const q = `[out:json][timeout:15];(nwr${a}["name"]["tourism"="picnic_site"];nwr${a}["name"]["leisure"="picnic_site"];nwr${a}["name"~"Mesire|MESİRE|Piknik|PİKNİK"]["leisure"~"^(park|garden|nature_reserve)$"];nwr${a}["name"~"Mesire|MESİRE|Piknik"]["landuse"~"^(recreation_ground|forest)$"];);out center tags 200;`;
+      els = await overpass(q, 12000);
+    }catch(e){ els = null; }
+    if(picnicKey !== key) return;
+    if(!els){ box.innerHTML = head + `<p class="muted">${tr?'Harita servisi şu an cevap vermedi.':'The map service did not respond.'}</p><button class="eatmore" id="picRetry">${tr?'Tekrar dene':'Try again'}</button>`; $('picRetry').onclick = () => doPicnic(lat, lng, key); return; }
+    const ref = pos && dist(pos,{lat,lng}) < 3000 ? pos : {lat,lng}, seen = new Set();
+    const list = els.map(e=>{ const t = e.tags||{}, y = e.lat ?? e.center?.lat, x = e.lon ?? e.center?.lon; if(!y||!x||!t.name) return null;
+      const k = t.name.toLocaleLowerCase('tr'); if(seen.has(k)) return null; seen.add(k);
+      return {name:t.name, kind: t.tourism==='picnic_site'||t.leisure==='picnic_site' ? (tr?'Piknik alanı':'Picnic site') : (tr?'Mesire / park':'Recreation area'), lat:y, lng:x, d:dist(ref,{lat:y,lng:x})}; })
+      .filter(Boolean).sort((p,q2)=>p.d-q2.d).slice(0,40);
+    const row = x => `<a class="eat" target="_blank" rel="noopener" href="${walkLink(x)}"><span class="t"><b>${esc(x.name)}</b><span>${esc(x.kind)}</span></span><span class="d">${fmt(x.d)}</span></a>`;
+    const note = `<small>${tr?'Harita verisinden (© OpenStreetMap). Mangal ve ateş yakmak birçok mesirede yasaktır; girişteki levhaya bak. Açık olup olmadığını gitmeden kontrol et.':'From map data (© OpenStreetMap). Barbecues and open fires are banned in many recreation areas; check the sign at the entrance. Check opening hours before you go.'}</small>`;
+    if(!list.length){ box.innerHTML = head + `<p class="muted">${tr?'7 km çevrede harita verisinde kayıtlı piknik alanı bulunamadı.':'No picnic areas recorded within 7 km.'}</p>` + note; return; }
+    box.innerHTML = head + `<div class="eats"></div><button class="eatmore" hidden></button>` + note;
+    const eb = box.querySelector('.eats'), mb = box.querySelector('.eatmore'); let shown = 5;
+    const draw = () => { eb.innerHTML = list.slice(0, shown).map(row).join(''); const left = list.length - shown;
+      mb.hidden = left <= 0; mb.textContent = tr ? `Daha fazla göster (${left})` : `Show more (${left})`; };
+    mb.onclick = () => { shown += 10; draw(); }; draw();
   }
 
   /* ---------- Rota konuma göre: en yakın duraktan başla ---------- */
