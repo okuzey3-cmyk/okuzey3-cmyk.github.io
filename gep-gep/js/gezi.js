@@ -1128,7 +1128,15 @@ If you cannot identify it confidently, set "emin": false, describe what you see 
     /* rota listesi */
     const th = (x, inner) => `<span class="th ${x.img?'has':''}">${x.img?`<img src="${esc(x.img)}" alt="" loading="lazy" onerror="this.remove()">`:''}<b>${inner}</b></span>`;
     const fitN = budget && stops.length >= 3 ? budgetFit(budget).n : stops.length;
-    $('route').innerHTML = stops.map((x,i)=>{ const tx=txt(x), done=v.has(x.id); return `
+    /* uzun rotada ilk 3 durak görünür, gerisi "Tüm rotayı göster" ile 10'ar açılır */
+    const rk = placeName+'|'+stops.length; if(render.rk !== rk){ render.rk = rk; render.rn = 3; }
+    const si = stops.findIndex(x=>x.id===selected), rn = Math.max(render.rn, si+1);
+    let rmb = $('routeMore'); if(!rmb){ rmb = document.createElement('button'); rmb.id = 'routeMore'; rmb.className = 'routemore'; $('route').after(rmb);
+      rmb.onclick = () => { render.rn = (render.rnCur||3) + 10; App.refresh(); }; }
+    render.rnCur = rn;
+    const rleft = stops.length - rn; rmb.hidden = rleft <= 0;
+    rmb.textContent = lang==='tr' ? `Tüm rotayı göster (${rleft} durak daha)` : `Show the whole route (${rleft} more stops)`;
+    $('route').innerHTML = stops.slice(0, rn).map((x,i)=>{ const tx=txt(x), done=v.has(x.id); return `
       <button class="stop ${x.id===selected?'sel':''} ${done?'visited':''} ${i>=fitN?'over':''}" data-id="${x.id}">
         ${th(x, done?'✓':i+1)}
         <span class="t"><b>${esc(tx.ad)}${wxBadge(x)}</b><span>${x.gizli?"★ ":""}${esc(tx.kisa || (pos?fmt(dist(pos,x)):''))}</span></span>
