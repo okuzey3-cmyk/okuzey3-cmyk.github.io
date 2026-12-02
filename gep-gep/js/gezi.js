@@ -770,6 +770,13 @@ const Gezi = (() => {
               : [f.yil ? `${ad} was built in ${f.yil}.` : '', f.mimar ? `Architect: ${f.mimar}.` : '', f.by ? `Commissioned by ${f.by}.` : ''].filter(Boolean).join(' '); }
   /* Rehberle yürü: açıkken bir durağa varınca kendiliğinden anlatır (ekran açık olmalı) */
   let guide = false;
+  /* Sıradaki durağın kısa tanıtımı: adı, uzaklığı, künyesi ve ilk cümlesi (gitmeden önce bilgi) */
+  function nextStop(after){ const v = visited(), i = after ? stops.findIndex(x=>x.id===after.id) : -1;
+    return stops.slice(i+1).find(x=>!v.has(x.id)) || stops.find(x=>!v.has(x.id) && (!after || x.id!==after.id)); }
+  function previewText(n){ const tr = lang==='tr', t = txt(n), d = pos ? Math.round(dist(pos,n)/10)*10 : 0;
+    const fs = firstSentence(t.metin||'');
+    return (tr ? `Sıradaki durak ${t.ad}${d?`, yaklaşık ${d} metre`:''}. ` : `Next stop: ${t.ad}${d?`, about ${d} metres`:''}. `) + [factsSay(n), fs].filter(Boolean).join(' '); }
+  function sayNext(after){ const n = nextStop(after); if(!n){ return; } loadFacts(n); setTimeout(()=>{ if(guide && !Voice.id) Voice.speak('pre-'+n.id, previewText(n)); }, 600); }
   function guideText(s){ return [factsSay(s), txt(s).metin].filter(Boolean).join(' '); }
   function checkArrival(){
     if(!pos || loadingNear) return;
@@ -780,7 +787,7 @@ const Gezi = (() => {
       v.add(s.id); setVisited(v); logVisit(s);
       if(navigator.vibrate) navigator.vibrate([120,60,120]);
       toast(T().arrived(txt(s).ad), 3000);
-      if(guide){ selected = s.id; manual = false; storyOpen = true; Voice.speak(s.id, guideText(s)); }
+      if(guide){ selected = s.id; manual = false; storyOpen = true; Voice.speak(s.id, guideText(s), ()=>sayNext(s)); }
       else if(!Voice.id){ selected = s.id; manual = false; storyOpen = false; }
       if(v.size === stops.length) setTimeout(()=>toast(T().routeDone, 3500), 3200);
     }
@@ -1315,7 +1322,9 @@ If you cannot identify it confidently, set "emin": false, describe what you see 
     $('guideBtn').onclick = () => {
       guide = !guide; const tr = lang==='tr';
       if(guide){ if('speechSynthesis' in window){ const z = new SpeechSynthesisUtterance(tr?'Rehber açık.':'Guide on.'); z.lang = tr?'tr-TR':'en-US'; speechSynthesis.speak(z); }
-        toast(tr?'Durağa varınca kendiliğinden anlatırım. Ekranı açık tut.':'I will narrate when you reach a stop. Keep the screen on.', 4000); }
+        toast(tr?'Gitmeden sıradaki durağı, varınca tamamını anlatırım. Ekranı açık tut.':'I will preview the next stop, then tell the full story when you arrive. Keep the screen on.', 4500);
+        const n = nextStop(null); if(n){ loadFacts(n); setTimeout(()=>{ if(guide) Voice.speak('pre-'+n.id, previewText(n)); }, 1800); } }
+      else Voice.stop();
       App.refresh(); };
     $('saveRoute').onclick = () => {
       Journal.saveRoute({key:routeKey()+'-'+lang, place:placeName, center:center||{lat:GALATA[0].lat,lng:GALATA[0].lng},
