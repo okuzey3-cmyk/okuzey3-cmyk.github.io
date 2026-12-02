@@ -186,11 +186,11 @@ const Gezi = (() => {
 
   /* ---------- Harita verisi (Overpass) isteklerini sıraya koy: ücretsiz servis aynı anda 2 istek kabul ediyor.
      Biri reddederse yedek sunucuyu dene; hepsi başarısızsa hata fırlat ("yer yok" ile karıştırılmasın). ---------- */
-  const OVP = ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+  const OVP = ['https://overpass-api.de/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
   let ovpChain = Promise.resolve(), ovpLastErr = '', ovpDown = false, proxyGeoDown = false;
   /* Kendi sunucumuz sıraya girmez (aynı anda birçok istek karşılar); sıra yalnızca doğrudan ücretsiz servislere gidince gerekir. */
   async function viaProxy(q){
-    const ac = new AbortController(), tm = setTimeout(()=>ac.abort(), 26000);
+    const ac = new AbortController(), tm = setTimeout(()=>ac.abort(), 19000);
     try{
       const r = await fetch(GEP.proxy.replace(/\/$/,'')+'/geo/overpass', {signal:ac.signal, method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({q})});
       clearTimeout(tm);
@@ -203,16 +203,13 @@ const Gezi = (() => {
   function overpass(q, ms, tries){
     const direct = async (prev) => {
       let lastErr = prev;
-      for(const url of OVP.slice(0, tries||2)){
-        const ac = new AbortController(), tm = setTimeout(()=>ac.abort(), ms||9000);
-        try{
-          const r = await fetch(url, {signal:ac.signal, method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
-          clearTimeout(tm);
-          if(r.ok) ovpDown = false;
-          if(r.ok){ const j = await r.json(); if(!j.remark || !/runtime error|timed out/i.test(j.remark)) return j.elements||[]; }
-          lastErr = new Error('ovp '+r.status);
-        }catch(e){ clearTimeout(tm); lastErr = e; }
-      }
+      /* bütün yedek sunuculara aynı anda sor, ilk geçerli cevabı al */
+      const one = async url => { const ac = new AbortController(), tm = setTimeout(()=>ac.abort(), ms||12000);
+        try{ const r = await fetch(url, {signal:ac.signal, method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+          if(!r.ok) throw new Error('ovp '+r.status); const j = await r.json();
+          if(j.remark && /runtime error|timed out/i.test(j.remark)) throw new Error('ovp yoğun'); ovpDown = false; return j.elements||[]; }
+        finally{ clearTimeout(tm); } };
+      try{ return await Promise.any(OVP.map(one)); }catch(agg){ lastErr = (agg.errors||[])[0] || agg; }
       const sh = e => !e ? '-' : (e.name==='AbortError' ? 'zaman aşımı' : String(e.message||e).slice(0,140));
       ovpLastErr = (prev ? 'sunucu: ' + sh(prev) + ' · ' : '') + 'doğrudan: ' + sh(lastErr);
       throw new Error(ovpLastErr);
@@ -431,7 +428,8 @@ const Gezi = (() => {
       const a = `(around:7000,${la},${lo})`;
       const q = `[out:json][timeout:15];(nwr${a}["name"]["tourism"="picnic_site"];nwr${a}["name"]["leisure"="picnic_site"];nwr${a}["name"~"Mesire|MESİRE|Piknik|PİKNİK"]["leisure"~"^(park|garden|nature_reserve)$"];nwr${a}["name"~"Mesire|MESİRE|Piknik"]["landuse"~"^(recreation_ground|forest)$"];);out center tags 200;`;
       els = await overpass(q, 12000);
-    }catch(e){ els = null; picErr = (e && e.message) || ''; }
+    }catch(e){ picErr = (e && e.message) || '';
+      try{ els = await nomEls(['mesire alanı','piknik alanı','picnic site'], lat, lng, 7); if(!els.length) els = null; }catch(e2){ els = null; } }
     if(picnicKey !== key) return;
     if(!els){ box.innerHTML = head + `<p class="muted">${tr?'Harita servisi şu an cevap vermedi.':'The map service did not respond.'}</p>${picErr?`<p class="muted err">${esc(picErr)}</p>`:''}<button class="eatmore" id="picRetry">${tr?'Tekrar dene':'Try again'}</button>`; $('picRetry').onclick = () => doPicnic(lat, lng, key); return; }
     const ref = pos && dist(pos,{lat,lng}) < 3000 ? pos : {lat,lng}, seen = new Set();

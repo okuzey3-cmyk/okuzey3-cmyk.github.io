@@ -1,10 +1,10 @@
-/* v5 */
+/* v6 */
 /* Gep Gep — yapay zeka aracısı (Cloudflare Worker)
    Telefondaki uygulama bu adrese istek atar; Gemini anahtarı yalnızca burada, gizli kasada durur. */
 const ORIGINS = ['https://okuzey3-cmyk.github.io'];
 const MODELS = ['gemini-flash-latest', 'gemini-flash-lite-latest'];
 const MAX_BYTES = 6 * 1024 * 1024;
-const OVP = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+const OVP = ['https://overpass-api.de/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
 const UA = 'GepGep/1.0 (https://okuzey3-cmyk.github.io/gep-gep/; oyunlaricin1905t@gmail.com)';
 const GEO_TTL = 60 * 60 * 24 * 3;   /* yer verisi 3 gün saklanır */
 
@@ -20,12 +20,12 @@ async function geoOverpass(req, ctx, origin) {
   const hit = await cache.match(key);
   if (hit) return new Response(hit.body, {status: 200, headers: {'Content-Type': 'application/json', 'X-Cache': 'HIT', ...cors(origin)}});
   let lastStatus = 502; const errs = [], t0 = Date.now();
-  const body = 'data=' + encodeURIComponent(q.replace(/\[timeout:\d+\]/, '[timeout:20]'));
+  const body = 'data=' + encodeURIComponent(q.replace(/\[timeout:\d+\]/, '[timeout:15]'));
   /* üç yedek sunucuya aynı anda sor, ilk geçerli cevabı al (sırayla beklemek telefonu bekletiyordu) */
   const ask = async url => {
     const host = new URL(url).host.split('.').slice(-2, -1)[0];
     try {
-      const r = await fetch(url, {method: 'POST', body, headers: {'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA}, signal: AbortSignal.timeout(22000)});
+      const r = await fetch(url, {method: 'POST', body, headers: {'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA}, signal: AbortSignal.timeout(16000)});
       lastStatus = r.status;
       if (!r.ok) throw new Error('http ' + r.status);
       const txt = await r.text();
@@ -38,8 +38,11 @@ async function geoOverpass(req, ctx, origin) {
     const txt = await Promise.any(OVP.map(ask));
     const out = new Response(txt, {status: 200, headers: {'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=' + GEO_TTL}});
     ctx.waitUntil(cache.put(key, out.clone()));
+    ctx.waitUntil(cache.put(new Request(key.url + '/stale'), new Response(txt, {headers: {'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=' + 60*60*24*30}})));
     return new Response(txt, {status: 200, headers: {'Content-Type': 'application/json', 'X-Cache': 'MISS', ...cors(origin)}});
   } catch (e) { /* hepsi başarısız */ }
+  const old = await cache.match(new Request(key.url + '/stale'));   /* hepsi düştüyse eski kopyayı ver */
+  if (old) return new Response(old.body, {status: 200, headers: {'Content-Type': 'application/json', 'X-Cache': 'STALE', ...cors(origin)}});
   return reply({error: 'upstream', status: lastStatus, detail: errs.join(' ')}, 502, origin);
 }
 
