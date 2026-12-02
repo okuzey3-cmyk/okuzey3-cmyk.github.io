@@ -40,7 +40,7 @@ const Gezi = (() => {
                 'hastanesi','stadyumu','spor','kulübü','belediyesi','seçim','havalimanı','otoyol','caddesi','sokağı','apartmanı',
                 'neighbourhood','district','school','university','station','hospital','stadium','club','airport','street',
                 'tramvay','tramvayı','metro','metrosu','hattı','füniküler','teleferik','marmaray','metrobüs','otobüs','otogar','tram','line','railway','funicular','bus','ferry line'];
-  const TRANSIT = /tramvay|tram\b|metro|metrobüs|marmaray|füniküler|funicular|teleferik|istasyon|station|durağı|durak\b|otobüs|otogar|hattı|\bline\b|railway/i;
+  const TRANSIT = /tramvay|tram\b|metro|\bgarı\b|\bgar\b|\btren\b|aktarma merkezi|\b[TM]\d{1,2}\b|metrobüs|marmaray|füniküler|funicular|teleferik|istasyon|station|durağı|durak\b|otobüs|otogar|hattı|\bline\b|railway/i;
 
   /* Olaylar yer değildir: saldırı, kaza, deprem, yangın, maç, seçim gibi maddeler ve yılla başlayan başlıklar asla gösterilmez */
   const EVENT = /saldırı|saldırısı|bombalama|bombalı|patlama|patlaması|terör|suikast|katliam|cinayet|kaza|kazası|deprem|yangın|yangını|sel felaketi|selleri|çöküşü|göçük|isyan|ayaklanma|olayları|olayı|protesto|darbe|savaş|muharebe|kuşatması|seçim|maçı|derbisi|turnuvası|şampiyonası|festivali|konseri|attack|bombing|explosion|massacre|murder|shooting|crash|earthquake|fire\b|riot|protest|election|match|tournament|championship|siege|battle|disaster|collapse|incident/i;
@@ -73,6 +73,15 @@ const Gezi = (() => {
   function orderRoute(list, start){
     const rest=[...list], out=[]; let cur=start;
     while(rest.length){ rest.sort((a,b)=>dist(cur,a)-dist(cur,b)); cur=rest.shift(); out.push(cur); }
+    /* 2-opt: en yakına git sırası bazen sonda uzun geri dönüşler yapar; çapraz kesişen yolları düzelt (ilk durak sabit kalır) */
+    if(start && out.length > 3 && out.length <= 120){
+      const P = [start, ...out]; let better = true, n = 0;
+      while(better && n++ < 30){ better = false;
+        for(let i=1;i<P.length-2;i++) for(let k=i+1;k<P.length-1;k++){
+          const d0 = dist(P[i-1],P[i]) + dist(P[k],P[k+1]), d1 = dist(P[i-1],P[k]) + dist(P[i],P[k+1]);
+          if(d1 + 1 < d0){ P.splice(i, k-i+1, ...P.slice(i,k+1).reverse()); better = true; } } }
+      return P.slice(1);
+    }
     return out;
   }
   function routeLength(){
@@ -310,9 +319,9 @@ const Gezi = (() => {
      Olay (saldırı, kaza, savaş, seçim...), insan, idari bölge, yerleşim, istasyon, cadde/yol, hat, şirket, spor kulübü dışarıda.
      Tanınırlık: kaç dilde Vikipedi maddesi olduğu (az dilde = az bilinen, gizli kalmış yer). */
   /* Kesin dışarıda: olay, insan, idari bölge, yerleşim, cadde, yol, hat, tekrarlı etkinlik, liste/anlam ayrımı sayfaları */
-  const NOT_PLACE = ['Q1190554','Q5','Q56061','Q486972','Q79007','Q34442','Q728937','Q15275719','Q13406463','Q4167410','Q17442446'];
+  const NOT_PLACE = ['Q12819564','Q55488','Q928830','Q2175765','Q1793804','Q1190554','Q5','Q56061','Q486972','Q79007','Q34442','Q728937','Q15275719','Q13406463','Q4167410','Q17442446'];
   /* Yumuşak: istasyon, spor kulübü — ama çok tanınıyorsa (Haydarpaşa, Sirkeci gibi) kalır */
-  const SOFT_NOT = ['Q12819564','Q847017'];
+  const SOFT_NOT = ['Q847017'];
   async function wdCheck(pageids){
     const out = {};
     try{
