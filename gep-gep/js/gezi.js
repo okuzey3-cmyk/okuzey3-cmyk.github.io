@@ -294,6 +294,8 @@ const Gezi = (() => {
     return '';
   }
   const snap = x => Math.round(x*250)/250;   /* ~450 m ızgara: yakın konumlar aynı sorguyu paylaşsın, sunucu önbelleği tutsun */
+  /* Vikipedi'de ilçe/mahalle/köy maddeleri durak değildir (Bayrampaşa, Sultangazi gibi) */
+  const AREA_DESC = /ilçesi|ilçe merkezi|mahallesi|\bmahalle\b|beldesi|köyü|\bsemti?\b|district of|neighbou?rhood|quarter of|municipality/i;
   async function osmPlaces(lat0, lng0){
     const lat = snap(lat0), lng = snap(lng0);
     try{
@@ -303,19 +305,20 @@ const Gezi = (() => {
         + `nwr${a}["name"]["leisure"~"^(park|garden|picnic_site|nature_reserve|marina)$"];`
         + `nwr${a}["name"]["man_made"~"^(pier|lighthouse|tower|bridge|water_tower)$"];nwr${a}["name"]["natural"~"^(peak|cave_entrance|spring|cliff)$"];`
         + `nwr${b}["name"]["tourism"="picnic_site"];nwr${b}["name"]["leisure"~"^(picnic_site|nature_reserve)$"];nwr${b}["name"]["waterway"="dam"];`
-        + `nwr${b}["name"~"[Ss]ahil|SAHİL|[Kk]ordon|KORDON|[Yy]ürüyüş [Yy]olu|[Pp]romenade|[Bb]oardwalk"]["highway"~"^(footway|pedestrian|cycleway|path)$"];nwr${b}["name"~"[Ss]ahil|SAHİL|[Kk]ordon|KORDON"]["leisure"~"^(park|promenade)$"];nwr${b}["name"]["leisure"="promenade"];nwr${b}["name"]["water"~"^(reservoir|lake)$"];nwr${b}["name"]["natural"="beach"];nwr${b}["name"]["landuse"="forest"]["name"~"Orman|Koru|Mesire|Tabiat",i];);out center tags 400;`;
+        + `nwr${b}["name"~"[Ss]ahil|SAHİL|[Kk]ordon|KORDON|[Yy]ürüyüş [Yy]olu|[Pp]romenade|[Bb]oardwalk"]["highway"~"^(footway|pedestrian|cycleway|path)$"];nwr${b}["name"~"[Ss]ahil|SAHİL|[Kk]ordon|KORDON"]["leisure"~"^(park|promenade)$"];nwr${b}["name"]["leisure"="promenade"];nwr${b}["name"]["water"~"^(reservoir|lake)$"];nwr${b}["name"]["natural"="beach"];nwr${b}["name"]["landuse"="forest"]["name"~"Orman|Koru|Mesire|Tabiat",i];);out tags bb 400;`;
       let els;
       try{ els = await overpass(q, 4500, 1); }
       catch(err){ els = await nomEls(['tourist attraction','viewpoint','mosque','park','museum'], lat0, lng0, 3); }
       const seen = new Set();
       return els.map(e=>{
-        const t = e.tags||{}, la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon, k = isSahil(t) ? 'sahil' : osmKind(t);
+        const t = e.tags||{}, bb = e.bounds, la = e.lat ?? e.center?.lat ?? (bb && (bb.minlat+bb.maxlat)/2), lo = e.lon ?? e.center?.lon ?? (bb && (bb.minlon+bb.maxlon)/2), k = isSahil(t) ? 'sahil' : osmKind(t);
+        const area = bb ? (bb.maxlat-bb.minlat)*111000*(bb.maxlon-bb.minlon)*84000 : 0;   /* m², kaba */
         if(!la || !lo || !k || !t.name) return null;
         if(isEvent(t.name) || t.railway || t.public_transport || (t.highway && k!=='sahil') || t.route || /^(tram|railway|vehicle|aircraft|locomotive|milestone|boundary_stone)$/.test(t.historic||'') || TRANSIT.test(t.name)) return null;
         if(/^(yes|no)$/i.test(t.name) || seen.has(t.name.toLowerCase())) return null; seen.add(t.name.toLowerCase());
         const strong = !!(/^(mesire|baraj|plaj|doga|gol|sahil)$/.test(k) || t.wikipedia || t.wikidata || (t.historic && k!=='anit') || k==='muze' || k==='gezi' || k==='manzara' || k==='iskele');
         /* Sıradan yerler (isimli her park, her mahalle camisi, su kulesi) ancak tarihî ya da kayıtlı ise girer */
-        const notable = !!(t.wikipedia || t.wikidata || t.historic || t.heritage || t.start_date || t.architect || t.tourism);
+        const notable = !!(t.wikipedia || t.wikidata || t.historic || t.heritage || t.start_date || t.architect || t.tourism || (k==='park' && (area >= 40000 || /millet bah|kent park|botanik|tema park|macera park|doğa park/i.test(t.name))));
         if((k==='park' || k==='kule' || k==='kultur' || k==='carsi') && !notable) return null;
         if((k==='cami' || k==='ibadet' || k==='cesme') && !notable && !/tarihi|tarihî|eski|historic/i.test(t.name)) return { _plain:true, id:'o'+e.type[0]+e.id, lat:la, lng:lo, title:t.name, kind:k, wp:'', strong:false, tags:t };
         return {id:'o'+e.type[0]+e.id, lat:la, lng:lo, title:t.name, kind:k, wp:t.wikipedia||'', strong, tags:t};
@@ -623,7 +626,7 @@ const Gezi = (() => {
       };
       center = {lat, lng};
       const wikiStops = near.map(x=>make(x,false)).filter(s=>{ const t = s[lang]||{};
-        return !TRANSIT.test(t.kisa||'') && !isEvent(t.ad||'', (t.kisa||'')+' '+String(t.metin||'').split(/[.!?]/)[0]); });
+        return !TRANSIT.test(t.kisa||'') && !AREA_DESC.test(t.kisa||'') && !isEvent(t.ad||'', (t.kisa||'')+' '+String(t.metin||'').split(/[.!?]/)[0]); });
       /* OpenStreetMap yerleri: Vikipedi'dekilerle çakışanları ele, sıradan camilerden en fazla 3 al */
       const nm = x => x.toLocaleLowerCase('tr').replace(/[^a-zçğıöşü0-9]/g,'');
       const buildOsm = async (osmAll, wikiStops) => {
@@ -654,7 +657,7 @@ const Gezi = (() => {
       };
       const osmStops = await buildOsm(osmAll, wikiStops);
       stops = orderRoute([...wikiStops, ...osmStops].slice(0,80), pos || center);
-      far = farC.map(x=>make(x,true));
+      far = farC.map(x=>make(x,true)).filter(s=>!AREA_DESC.test((s[lang]||{}).kisa||''));
       orderedAt = pos ? {lat:pos.lat, lng:pos.lng} : null; extras=[]; setTimeout(loadExtras, 50);
       mode = 'near'; manual = false; storyOpen = false; needFit = true;
       selected = autoPick();
