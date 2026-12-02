@@ -342,9 +342,10 @@ const Gezi = (() => {
         (j.query?.pages||[]).forEach(p=>{ const q = p.pageprops?.wikibase_item; if(q) qids[q] = p.pageid; });
       }
       const list = Object.keys(qids); if(!list.length) return null;
-      const ac = new AbortController(); setTimeout(()=>ac.abort(), 4000);
+      const ac = new AbortController(); setTimeout(()=>ac.abort(), 6000);
       const sparql = `SELECT ?i ?sl ?bad ?soft WHERE { VALUES ?i { ${list.map(q=>'wd:'+q).join(' ')} }
         OPTIONAL { ?i wikibase:sitelinks ?sl }
+        OPTIONAL { ?i wdt:P197|wdt:P81|wdt:P1192 ?st . BIND(1 AS ?bad) }
         OPTIONAL { VALUES ?b { ${NOT_PLACE.map(q=>'wd:'+q).join(' ')} } ?i wdt:P31/wdt:P279* ?b . BIND(1 AS ?bad) }
         OPTIONAL { VALUES ?s { ${SOFT_NOT.map(q=>'wd:'+q).join(' ')} } ?i wdt:P31/wdt:P279* ?s . BIND(1 AS ?soft) } }`;
       const r = await fetch('https://query.wikidata.org/sparql?format=json&query='+encodeURIComponent(sparql), {signal:ac.signal, headers:{Accept:'application/sparql-results+json'}});
@@ -626,7 +627,8 @@ const Gezi = (() => {
       };
       center = {lat, lng};
       const wikiStops = near.map(x=>make(x,false)).filter(s=>{ const t = s[lang]||{};
-        return !TRANSIT.test(t.kisa||'') && !AREA_DESC.test(t.kisa||'') && !isEvent(t.ad||'', (t.kisa||'')+' '+String(t.metin||'').split(/[.!?]/)[0]); });
+        const fs0 = String(t.metin||'').split(/[.!?]/)[0];
+        return !TRANSIT.test(t.kisa||'') && !/metro|tramvay|metrobüs|marmaray|istasyon|durağı|\b[TM]\d{1,2}\b/i.test(fs0) && !AREA_DESC.test(t.kisa||'') && !isEvent(t.ad||'', (t.kisa||'')+' '+String(t.metin||'').split(/[.!?]/)[0]); });
       /* OpenStreetMap yerleri: Vikipedi'dekilerle çakışanları ele, sıradan camilerden en fazla 3 al */
       const nm = x => x.toLocaleLowerCase('tr').replace(/[^a-zçğıöşü0-9]/g,'');
       const buildOsm = async (osmAll, wikiStops) => {
