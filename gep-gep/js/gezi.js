@@ -434,25 +434,25 @@ const Gezi = (() => {
     const key = lat.toFixed(3)+','+lng.toFixed(3)+lang; if(key===picnicKey) return; picnicKey = key;
     const tr = lang==='tr';
     box.hidden = false; box.classList.add('fold');
-    box.innerHTML = `<button class="urgbtn" id="picOpen"><b>${tr?'Yakında piknik ve mesire':'Picnic spots nearby'}</b><span>${tr?'Dokununca açılır':'Tap to open'}</span></button>`;
+    box.innerHTML = `<button class="urgbtn" id="picOpen"><b>${tr?'Yakında piknik, mesire ve millet bahçesi':'Picnic spots and parks nearby'}</b><span>${tr?'Dokununca açılır':'Tap to open'}</span></button>`;
     $('picOpen').onclick = () => { box.classList.remove('fold'); doPicnic(lat, lng, key); };
   }
   async function doPicnic(lat, lng, key){
-    const box = $('picnic'), tr = lang==='tr', la = snap(lat), lo = snap(lng), head = `<h4>${tr?'Yakında piknik ve mesire':'Picnic spots nearby'}</h4>`;
+    const box = $('picnic'), tr = lang==='tr', la = snap(lat), lo = snap(lng), head = `<h4>${tr?'Yakında piknik, mesire ve millet bahçesi':'Picnic spots and parks nearby'}</h4>`;
     box.innerHTML = head + `<p class="muted">${tr?'Aranıyor…':'Looking…'}</p>`;
     let els = null, picErr = '';
     try{
       const a = `(around:7000,${la},${lo})`;
-      const q = `[out:json][timeout:15];(nwr${a}["name"]["tourism"="picnic_site"];nwr${a}["name"]["leisure"="picnic_site"];nwr${a}["name"~"Mesire|MESİRE|Piknik|PİKNİK"]["leisure"~"^(park|garden|nature_reserve)$"];nwr${a}["name"~"Mesire|MESİRE|Piknik"]["landuse"~"^(recreation_ground|forest)$"];);out center tags 200;`;
+      const q = `[out:json][timeout:15];(nwr${a}["name"]["tourism"="picnic_site"];nwr${a}["name"]["leisure"="picnic_site"];nwr${a}["name"~"Mesire|MESİRE|Piknik|PİKNİK|Millet Bah|MİLLET BAH|Millet bah"]["leisure"~"^(park|garden|nature_reserve)$"];nwr${a}["name"~"Mesire|MESİRE|Piknik"]["landuse"~"^(recreation_ground|forest)$"];);out center tags 200;`;
       els = await overpass(q, 12000);
     }catch(e){ picErr = (e && e.message) || '';
-      try{ els = await nomEls(['mesire alanı','piknik alanı','picnic site'], lat, lng, 7); if(!els.length) els = null; }catch(e2){ els = null; } }
+      try{ els = await nomEls(['millet bahçesi','mesire alanı','piknik alanı','picnic site'], lat, lng, 7); if(!els.length) els = null; }catch(e2){ els = null; } }
     if(picnicKey !== key) return;
     if(!els){ box.innerHTML = head + `<p class="muted">${tr?'Harita servisi şu an cevap vermedi.':'The map service did not respond.'}</p>${picErr?`<p class="muted err">${esc(picErr)}</p>`:''}<button class="eatmore" id="picRetry">${tr?'Tekrar dene':'Try again'}</button>`; $('picRetry').onclick = () => doPicnic(lat, lng, key); return; }
     const ref = pos && dist(pos,{lat,lng}) < 3000 ? pos : {lat,lng}, seen = new Set();
     const list = els.map(e=>{ const t = e.tags||{}, y = e.lat ?? e.center?.lat, x = e.lon ?? e.center?.lon; if(!y||!x||!t.name) return null;
       const k = t.name.toLocaleLowerCase('tr'); if(seen.has(k)) return null; seen.add(k);
-      return {name:t.name, kind: t.tourism==='picnic_site'||t.leisure==='picnic_site' ? (tr?'Piknik alanı':'Picnic site') : (tr?'Mesire / park':'Recreation area'), lat:y, lng:x, d:dist(ref,{lat:y,lng:x})}; })
+      return {name:t.name, kind: /millet bah/i.test(t.name) ? (tr?'Millet bahçesi':'Nation\'s garden (park)') : t.tourism==='picnic_site'||t.leisure==='picnic_site' ? (tr?'Piknik alanı':'Picnic site') : (tr?'Mesire / park':'Recreation area'), lat:y, lng:x, d:dist(ref,{lat:y,lng:x})}; })
       .filter(Boolean).sort((p,q2)=>p.d-q2.d).slice(0,40);
     const row = x => `<a class="eat" target="_blank" rel="noopener" href="${walkLink(x)}"><span class="t"><b>${esc(x.name)}</b><span>${esc(x.kind)}</span></span><span class="d">${fmt(x.d)}</span></a>`;
     const note = `<small>${tr?'Harita verisinden (© OpenStreetMap). Mangal ve ateş yakmak birçok mesirede yasaktır; girişteki levhaya bak. Açık olup olmadığını gitmeden kontrol et.':'From map data (© OpenStreetMap). Barbecues and open fires are banned in many recreation areas; check the sign at the entrance. Check opening hours before you go.'}</small>`;
