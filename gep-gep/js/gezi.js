@@ -198,12 +198,20 @@ const Gezi = (() => {
   const OVP = ['https://overpass-api.de/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
   let ovpChain = Promise.resolve(), ovpLastErr = '', ovpDown = false, proxyGeoDown = false;
   /* Kendi sunucumuz sıraya girmez (aynı anda birçok istek karşılar); sıra yalnızca doğrudan ücretsiz servislere gidince gerekir. */
+  /* Ad seçimi: önce Türkçe/İngilizce ad; Latin harfli okunur bir ad yoksa (Arapça, Kiril...) adı at, yer listeye girmez */
+  const READ = /^[\p{Script=Latin}\p{N}\p{P}\p{Zs}\p{S}]+$/u;
+  function fixNames(els){
+    (els||[]).forEach(e=>{ const t = e.tags; if(!t) return;
+      const best = [t['name:'+lang], t['name:tr'], t.name, t['name:en']].find(x=>x && READ.test(x));
+      if(best) t.name = best; else delete t.name; });
+    return els||[];
+  }
   async function viaProxy(q){
     const ac = new AbortController(), tm = setTimeout(()=>ac.abort(), 19000);
     try{
       const r = await fetch(GEP.proxy.replace(/\/$/,'')+'/geo/overpass', {signal:ac.signal, method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({q})});
       clearTimeout(tm);
-      if(r.ok){ const j = await r.json(); ovpDown = false; return j.elements||[]; }
+      if(r.ok){ const j = await r.json(); ovpDown = false; return fixNames(j.elements); }
       if(r.status===404||r.status===403||r.status===400) proxyGeoDown = true;
       let det = ''; try{ det = (await r.json()).detail || ''; }catch(e){}
       throw new Error(r.status + (det ? ' ' + det : ''));
@@ -216,7 +224,7 @@ const Gezi = (() => {
       const one = async url => { const ac = new AbortController(), tm = setTimeout(()=>ac.abort(), ms||12000);
         try{ const r = await fetch(url, {signal:ac.signal, method:'POST', body:'data='+encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}});
           if(!r.ok) throw new Error('ovp '+r.status); const j = await r.json();
-          if(j.remark && /runtime error|timed out/i.test(j.remark)) throw new Error('ovp yoğun'); ovpDown = false; return j.elements||[]; }
+          if(j.remark && /runtime error|timed out/i.test(j.remark)) throw new Error('ovp yoğun'); ovpDown = false; return fixNames(j.elements); }
         finally{ clearTimeout(tm); } };
       try{ return await Promise.any(OVP.map(one)); }catch(agg){ lastErr = (agg.errors||[])[0] || agg; }
       const sh = e => !e ? '-' : (e.name==='AbortError' ? 'zaman aşımı' : String(e.message||e).slice(0,140));
@@ -242,8 +250,8 @@ const Gezi = (() => {
     const p = nomChain.then(run, run); nomChain = p.catch(()=>{}); return p;
   }
   /* Nominatim sonucunu Overpass öğesi biçimine çevir (aynı işleme kodu kullanılsın) */
-  const nomToEl = x => ({type:'n', id:x.osm_id, lat:+x.lat, lon:+x.lon,
-    tags:Object.assign({name:x.name||'', [x.category]: x.type}, x.extratags||{})});
+  const nomToEl = x => fixNames([{type:'n', id:x.osm_id, lat:+x.lat, lon:+x.lon,
+    tags:Object.assign({}, x.extratags||{}, {name:x.name||'', [x.category]: x.type})}])[0];
   async function nomEls(queries, lat, lng, km){
     const seen = new Set(), out = [];
     for(const q of queries){ (await nomSearch(q, lat, lng, km)).forEach(x=>{ if(!x.name || seen.has(x.osm_type+x.osm_id)) return; seen.add(x.osm_type+x.osm_id); out.push(nomToEl(x)); }); }
