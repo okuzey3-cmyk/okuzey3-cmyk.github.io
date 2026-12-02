@@ -125,6 +125,18 @@ const Gezi = (() => {
     b.onclick = () => { Voice.toggle(id, full, paint); paint(); };
     paint(); const iv = setInterval(()=>{ if(!b.isConnected){ clearInterval(iv); return; } paint(); }, 1000);
   }
+  /* Semt yazısı 2 satırla açılır, uzunsa "Devamını oku" çıkar */
+  function clampIntro(box){
+    const p = box.querySelector(':scope > p'); if(!p) return;
+    p.classList.add('clamp');
+    requestAnimationFrame(()=>{
+      if(p.scrollHeight <= p.clientHeight + 2){ p.classList.remove('clamp'); return; }
+      const b = document.createElement('button'); b.className = 'more'; const tr = lang==='tr';
+      b.textContent = tr ? 'Devamını oku' : 'Read more';
+      b.onclick = () => { const open = p.classList.toggle('clamp'); b.textContent = open ? (tr?'Devamını oku':'Read more') : (tr?'Daha az göster':'Show less'); };
+      p.after(b);
+    });
+  }
   async function showIntro(name){
     const box = $('semtInfo'); if(!box) return; const my = name; box.dataset.for = name;
     { const c0 = center || (stops[0] ? {lat:stops[0].lat, lng:stops[0].lng} : pos); if(c0){ loadEat(c0.lat, c0.lng, name); loadPicnic(c0.lat, c0.lng); } }
@@ -144,11 +156,11 @@ const Gezi = (() => {
     const foodSay = items.length ? (L==='tr' ? 'Buraya gelmişken şunları dene: ' : 'While you are here, try: ') + items.slice(0,4).map(x=>x[L][0]).join(', ') + '.' : '';
     const food = items.length ? `<div class="food"><b>${fdName!==name ? (L==='tr'?`Yakınında ne yenir? · ${esc(fdName)}`:`What to eat nearby · ${esc(fdName)}`) : (L==='tr'?'Buraya gelmişken bunları ye':'What to eat here')}</b>
       <ul>${items.slice(0,8).map(x=>`<li><strong>${esc(x[L][0])}</strong><span>${esc(x[L][1])}</span></li>`).join('')}</ul></div>` : '';
-    if(own){ box.hidden = false; box.innerHTML = `<h4>${esc(name)}</h4><p>${esc(own[lang]||own.tr)}</p>${food}<small>${lang==='tr'?'Gep Gep rehberi':'Gep Gep guide'}</small>`; addListen(box, name, own[lang]||own.tr, foodSay); return; }
+    if(own){ box.hidden = false; box.innerHTML = `<h4>${esc(name)}</h4><p>${esc(own[lang]||own.tr)}</p>${food}<small>${lang==='tr'?'Gep Gep rehberi':'Gep Gep guide'}</small>`; addListen(box, name, own[lang]||own.tr, foodSay); clampIntro(box); return; }
     const r = await semtIntro(name); if(box.dataset.for !== my) return;
     if(!r || !r.text){ if(food){ box.hidden=false; box.innerHTML = `<h4>${esc(name)}</h4>${food}`; } else box.hidden = true; return; }
     box.hidden = false; box.innerHTML = `<h4>${esc(r.title)}</h4><p>${esc(r.text)}</p>${food}<small><a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:inherit">${esc(T().src)}</a></small>`;
-    addListen(box, name, r.text, foodSay);
+    addListen(box, name, r.text, foodSay); clampIntro(box);
   }
   function renderSemt(){
     const el = $('semt'), el2 = $('semt2'); if(!el) return;
