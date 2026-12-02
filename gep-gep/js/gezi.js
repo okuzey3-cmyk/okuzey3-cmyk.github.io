@@ -647,7 +647,7 @@ const Gezi = (() => {
         const tr = ex || (o.kind==='sahil' ? `${o.title}, ${where} deniz kıyısında yürüyüş için kullanılan bir yol. Kıyı boyunca yürüyüp denizi izleyebilir, çay ya da kahve molası verebilirsin; gün batımında en güzel hâlini alır.` : `${o.title}, ${where} bulunan bir ${k.tr.toLocaleLowerCase('tr')}. ${trBits || 'Kalabalık rehberlerde pek yer almayan, çevrenin kendi köşelerinden biridir; yerindeki bilgi levhası hikâyesini anlatır.'}`);
         const en = ex || (o.kind==='sahil' ? `${o.title} is a seaside path ${label?'in '+label:'in this area'}. Walk along the shore, watch the sea and stop for tea or coffee; it looks its best at sunset.` : `${o.title} is a ${k.en.toLowerCase()} ${label?'in '+label:'in this area'}. ${enBits || 'It rarely appears in the big guidebooks, one of the area\'s own corners; the sign on site tells its story.'}`);
         const kisaTr = yil ? `${k.tr} · ${yil}` : k.tr, kisaEn = yil ? `${k.en} · ${yil}` : k.en;
-        return {id:o.id, lat:o.lat, lng:o.lng, img:'', osm:true, far:false, title:o.title, gizli:!o.wp,
+        return {id:o.id, lat:o.lat, lng:o.lng, img:'', osm:true, far:false, title:o.title, gizli:!o.wp, wp:o.wp||'', tags:(o.tags&&o.tags.wikidata)?{wikidata:o.tags.wikidata}:undefined,
           [lang]:{ad:o.title, kisa: lang==='tr'?kisaTr:kisaEn, metin: lang==='tr'?tr:en, rehber:!ex}};
       });
         return osmStops;
@@ -736,6 +736,41 @@ const Gezi = (() => {
     let wid = watch();
   }
 
+  /* ---------- Künye: yapılış yılı, mimar, yaptıran (Vikidata; yoksa hiç yazılmaz, uydurulmaz) ---------- */
+  const FACTS = {};
+  function wdSite(s){
+    if(s.tags && s.tags.wikidata) return {ids:s.tags.wikidata};
+    if(s.wiki && s.title) return {sites:lang+'wiki', titles:s.title};
+    if(s.wp && /^(tr|en):/.test(s.wp)){ const [pre, ...r] = s.wp.split(':'); return {sites:pre+'wiki', titles:r.join(':')}; }
+    if(s.wp && !s.osm) return {sites:'trwiki', titles:s.wp};
+    return null;
+  }
+  async function loadFacts(s){
+    const k = s.id+'|'+lang; if(FACTS[k] !== undefined) return; FACTS[k] = null;
+    const q = wdSite(s); if(!q) return;
+    try{
+      const W = async p => (await fetch('https://www.wikidata.org/w/api.php?' + new URLSearchParams({action:'wbgetentities', format:'json', origin:'*', ...p}))).json();
+      const j = await W({...q, props:'claims'}); const e = Object.values(j.entities||{})[0]; if(!e || !e.claims) return;
+      const C = e.claims, ids = p => (C[p]||[]).map(c=>c.mainsnak?.datavalue?.value?.id).filter(Boolean).slice(0,2);
+      const t = (C.P571||C.P1619||[])[0]?.mainsnak?.datavalue?.value; let yil = '';
+      if(t && /^\+\d+/.test(t.time) && t.precision >= 9) yil = String(+t.time.slice(1,5));
+      else if(t && /^\+\d+/.test(t.time) && t.precision === 7) yil = (lang==='tr' ? (Math.floor(+t.time.slice(1,5)/100)+1)+'. yüzyıl' : (Math.floor(+t.time.slice(1,5)/100)+1)+'th century');
+      const a = ids('P84'), by = ids('P88'), all2 = [...a, ...by];
+      let L = {};
+      if(all2.length){ const j2 = await W({ids:all2.join('|'), props:'labels', languages:lang+'|tr|en'});
+        Object.entries(j2.entities||{}).forEach(([id,x])=>{ const lb = x.labels||{}; L[id] = (lb[lang]||lb.tr||lb.en||{}).value; }); }
+      const f = {yil, mimar:a.map(i=>L[i]).filter(Boolean).join(', '), by:by.map(i=>L[i]).filter(Boolean).join(', ')};
+      if(f.yil || f.mimar || f.by){ FACTS[k] = f; App.refresh(); }
+    }catch(err){ delete FACTS[k]; }
+  }
+  function factsLine(s){ const f = FACTS[s.id+'|'+lang]; if(!f) return ''; const tr = lang==='tr';
+    return [f.yil ? (tr?'Yapılış ':'Built ')+f.yil : '', f.mimar ? (tr?'Mimar: ':'Architect: ')+f.mimar : '', f.by ? (tr?'Yaptıran: ':'Commissioned by: ')+f.by : ''].filter(Boolean).join(' · '); }
+  function factsSay(s){ const f = FACTS[s.id+'|'+lang]; if(!f) return ''; const tr = lang==='tr', ad = txt(s).ad;
+    return tr ? [f.yil ? `${ad}, ${f.yil}${/yüzyıl/.test(f.yil)?'da':' yılında'} yapıldı.` : '', f.mimar ? `Mimarı ${f.mimar}.` : '', f.by ? `Yaptıran ${f.by}.` : ''].filter(Boolean).join(' ')
+              : [f.yil ? `${ad} was built in ${f.yil}.` : '', f.mimar ? `Architect: ${f.mimar}.` : '', f.by ? `Commissioned by ${f.by}.` : ''].filter(Boolean).join(' '); }
+  /* Rehberle yürü: açıkken bir durağa varınca kendiliğinden anlatır (ekran açık olmalı) */
+  let guide = false;
+  function guideText(s){ return [factsSay(s), txt(s).metin].filter(Boolean).join(' '); }
   function checkArrival(){
     if(!pos || loadingNear) return;
     const v = visited();
@@ -745,7 +780,8 @@ const Gezi = (() => {
       v.add(s.id); setVisited(v); logVisit(s);
       if(navigator.vibrate) navigator.vibrate([120,60,120]);
       toast(T().arrived(txt(s).ad), 3000);
-      if(!Voice.id){ selected = s.id; manual = false; storyOpen = false; }
+      if(guide){ selected = s.id; manual = false; storyOpen = true; Voice.speak(s.id, guideText(s)); }
+      else if(!Voice.id){ selected = s.id; manual = false; storyOpen = false; }
       if(v.size === stops.length) setTimeout(()=>toast(T().routeDone, 3500), 3200);
     }
   }
@@ -1066,6 +1102,7 @@ If you cannot identify it confidently, set "emin": false, describe what you see 
     $('sample').textContent = '';   /* Galata artık semt şeridinde */
     $('resetRoute').textContent = u.resetRoute;
     const isSaved = Journal.routes().some(r=>r.key===routeKey()+'-'+lang);
+    $('guideBtn').textContent = guide ? (lang==='tr'?'Rehber açık · kapat':'Guide on · turn off') : (lang==='tr'?'Rehberle yürü':'Walk with the guide'); $('guideBtn').classList.toggle('on', guide);
     $('saveRoute').textContent = isSaved ? u.saved : u.saveRoute; $('saveRoute').classList.toggle('done', isSaved);
 
     if(loadingNear){
@@ -1107,6 +1144,7 @@ If you cannot identify it confidently, set "emin": false, describe what you see 
         <div class="cap ${fresh?'in':''}"><h2>${esc(t.ad)}</h2>
           <div class="meta">${s.gizli?'★ ':''}${esc(t.kisa)}${d!==null && !isHere && !s.far ? ' · '+fmt(d) : ''}</div></div>
       </div>
+      ${factsLine(s) ? `<div class="facts">${esc(factsLine(s))}</div>` : ''}
       <div class="row">
         <button class="play" data-play="${esc(s.id)}">${Voice.is(s.id)?ICON.pause:ICON.play}<b>${esc(Voice.is(s.id)?u.stop:u.listen)}</b><span>${minutes(t.metin)} ${esc(String(u.minutes).split(" ")[0])}</span></button>
         ${Share.button('stop')}
@@ -1125,6 +1163,8 @@ If you cannot identify it confidently, set "emin": false, describe what you see 
     $('locate').innerHTML = ICON.target; $('locate').setAttribute('aria-label', geoState==='wait'?u.locating:u.locate); $('locate').classList.toggle('wait', geoState==='wait');
     $('note').textContent = geoState==='denied' ? u.denied : (netErr ? u.netErr : '');
 
+    /* künye yükle (seçili durak) */
+    if(s) loadFacts(s);
     /* rota listesi */
     const th = (x, inner) => `<span class="th ${x.img?'has':''}">${x.img?`<img src="${esc(x.img)}" alt="" loading="lazy" onerror="this.remove()">`:''}<b>${inner}</b></span>`;
     const fitN = budget && stops.length >= 3 ? budgetFit(budget).n : stops.length;
@@ -1272,6 +1312,11 @@ If you cannot identify it confidently, set "emin": false, describe what you see 
     $('mapTour').onclick = () => playTour();
     $('mapLoc').onclick = () => { if(pos && map) map.easeTo({center:[pos.lng,pos.lat], zoom:16, duration:500}); else locate(); };
     document.addEventListener('keydown', e => { if(e.key==='Escape' && document.body.classList.contains('mapfull')) setFull(false); });
+    $('guideBtn').onclick = () => {
+      guide = !guide; const tr = lang==='tr';
+      if(guide){ if('speechSynthesis' in window){ const z = new SpeechSynthesisUtterance(tr?'Rehber açık.':'Guide on.'); z.lang = tr?'tr-TR':'en-US'; speechSynthesis.speak(z); }
+        toast(tr?'Durağa varınca kendiliğinden anlatırım. Ekranı açık tut.':'I will narrate when you reach a stop. Keep the screen on.', 4000); }
+      App.refresh(); };
     $('saveRoute').onclick = () => {
       Journal.saveRoute({key:routeKey()+'-'+lang, place:placeName, center:center||{lat:GALATA[0].lat,lng:GALATA[0].lng},
                          stops, far, lang, mode});
@@ -1300,7 +1345,7 @@ If you cannot identify it confidently, set "emin": false, describe what you see 
 
   function play(id){
     const s = all().find(x=>x.id===id); if(!s) return;
-    Voice.toggle(id, txt(s).metin);
+    Voice.toggle(id, guideText(s));
   }
 
   function langChanged(){
