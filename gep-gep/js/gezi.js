@@ -196,7 +196,8 @@ const Gezi = (() => {
       clearTimeout(tm);
       if(r.ok){ const j = await r.json(); ovpDown = false; return j.elements||[]; }
       if(r.status===404||r.status===403||r.status===400) proxyGeoDown = true;
-      throw new Error('sunucu '+r.status);
+      let det = ''; try{ det = (await r.json()).detail || ''; }catch(e){}
+      throw new Error(r.status + (det ? ' ' + det : ''));
     }catch(e){ clearTimeout(tm); throw e; }
   }
   function overpass(q, ms, tries){
@@ -212,8 +213,9 @@ const Gezi = (() => {
           lastErr = new Error('ovp '+r.status);
         }catch(e){ clearTimeout(tm); lastErr = e; }
       }
-      ovpLastErr = (lastErr && (lastErr.name==='AbortError' ? 'zaman aşımı' : lastErr.message)) || 'bilinmiyor';
-      throw lastErr || new Error('ovp');
+      const sh = e => !e ? '-' : (e.name==='AbortError' ? 'zaman aşımı' : String(e.message||e).slice(0,140));
+      ovpLastErr = (prev ? 'sunucu: ' + sh(prev) + ' · ' : '') + 'doğrudan: ' + sh(lastErr);
+      throw new Error(ovpLastErr);
     };
     const queued = prev => { const p = ovpChain.then(()=>direct(prev), ()=>direct(prev)).catch(e=>{ ovpDown = true; throw e; }); ovpChain = p.catch(()=>{}); return p; };
     if(GEP.proxy && !proxyGeoDown) return viaProxy(q).catch(e => queued(e));

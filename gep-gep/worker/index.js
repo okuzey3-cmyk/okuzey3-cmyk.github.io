@@ -1,4 +1,4 @@
-/* v4 */
+/* v5 */
 /* Gep Gep — yapay zeka aracısı (Cloudflare Worker)
    Telefondaki uygulama bu adrese istek atar; Gemini anahtarı yalnızca burada, gizli kasada durur. */
 const ORIGINS = ['https://okuzey3-cmyk.github.io'];
@@ -19,17 +19,20 @@ async function geoOverpass(req, ctx, origin) {
   const cache = caches.default;
   const hit = await cache.match(key);
   if (hit) return new Response(hit.body, {status: 200, headers: {'Content-Type': 'application/json', 'X-Cache': 'HIT', ...cors(origin)}});
-  let lastStatus = 502;
+  let lastStatus = 502; const errs = [], t0 = Date.now();
   const body = 'data=' + encodeURIComponent(q.replace(/\[timeout:\d+\]/, '[timeout:20]'));
   /* üç yedek sunucuya aynı anda sor, ilk geçerli cevabı al (sırayla beklemek telefonu bekletiyordu) */
   const ask = async url => {
-    const r = await fetch(url, {method: 'POST', body, headers: {'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA}, signal: AbortSignal.timeout(22000)});
-    lastStatus = r.status;
-    if (!r.ok) throw new Error('http ' + r.status);
-    const txt = await r.text();
-    const j = JSON.parse(txt);
-    if (j.remark && /runtime error|timed out/i.test(j.remark)) throw new Error('remark');
-    return txt;
+    const host = new URL(url).host.split('.').slice(-2, -1)[0];
+    try {
+      const r = await fetch(url, {method: 'POST', body, headers: {'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA}, signal: AbortSignal.timeout(22000)});
+      lastStatus = r.status;
+      if (!r.ok) throw new Error('http ' + r.status);
+      const txt = await r.text();
+      const j = JSON.parse(txt);
+      if (j.remark && /runtime error|timed out/i.test(j.remark)) throw new Error('remark');
+      return txt;
+    } catch (e) { errs.push(host + ':' + String(e && e.message || e).slice(0, 40) + '@' + (Date.now() - t0) + 'ms'); throw e; }
   };
   try {
     const txt = await Promise.any(OVP.map(ask));
@@ -37,7 +40,7 @@ async function geoOverpass(req, ctx, origin) {
     ctx.waitUntil(cache.put(key, out.clone()));
     return new Response(txt, {status: 200, headers: {'Content-Type': 'application/json', 'X-Cache': 'MISS', ...cors(origin)}});
   } catch (e) { /* hepsi başarısız */ }
-  return reply({error: 'upstream', status: lastStatus}, 502, origin);
+  return reply({error: 'upstream', status: lastStatus, detail: errs.join(' ')}, 502, origin);
 }
 
 const cors = origin => ({
